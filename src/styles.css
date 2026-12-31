@@ -1,19 +1,18 @@
 /* Themes: tokens follow the page's color-scheme. The always-dark cards set their own, below. */
 :root {
   color-scheme: light dark;
-  --page: light-dark(#edf1f0, #081b22);
-  --card: light-dark(#ffffff, #102d38);
-  --ink: light-dark(#0b2a35, #edf6f6);
-  --ink-soft: light-dark(#4a636c, #a5bfc6);
-  --line: light-dark(#d5dfe0, #2a4a56);
-  --edge: light-dark(#879ca3, #5f818c);
-  --track: light-dark(#dbe4e5, #1b3e4b);
-  --strong: light-dark(#0b2a35, #edf6f6);
-  --on-strong: light-dark(#ffffff, #0b2a35);
-  --lid: #0b2a35;
-  --bad: light-dark(#a8231a, #ff9d92);
-  --shade: 0 18px 40px -18px light-dark(rgb(11 42 53 / 35%), rgb(0 0 0 / 70%));
-  --on-colour: #0b2a35;
+  --page: light-dark(#f3f5f8, #0f1624);
+  --card: light-dark(#ffffff, #182234);
+  --ink: light-dark(#172133, #eef2f8);
+  --ink-soft: light-dark(#556074, #a9b4c6);
+  --line: light-dark(#dde2ea, #2b374d);
+  --edge: light-dark(#8791a3, #66748c);
+  --track: light-dark(#e6eaf1, #26324a);
+  --strong: light-dark(#1e3a66, #e3eaf6);
+  --on-strong: light-dark(#ffffff, #172133);
+  --lid: #1e3a66;
+  --bad: light-dark(#b3261e, #ff9d92);
+  --shade: 0 18px 40px -18px light-dark(rgb(23 33 51 / 28%), rgb(0 0 0 / 70%));
   --nav-h: 66px;
   font-family: 'Anek Latin Variable', system-ui, sans-serif;
   font-size: 17px;
@@ -30,11 +29,11 @@
 }
 [data-theme='dark'] {
   color-scheme: dark;
-  --lid: #16404f;
+  --lid: #22375c;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --lid: #16404f;
+    --lid: #22375c;
   }
 }
 
@@ -117,29 +116,21 @@ main:focus {
   top: 12px;
 }
 
-/* Fund colours. --fund marks things on a card, --block and --pale are the big areas with dark text. */
+/* Fund colours are small marks and quiet tints; the text on them stays ink. */
 .emergency {
-  --fund: light-dark(#3b66d1, #7e9bff);
-  --block: #7e9bff;
-  --pale: #ccd7ff;
+  --fund: light-dark(#2f62b8, #5a8ae0);
 }
 .entertainment {
-  --fund: light-dark(#c2458f, #ff7db8);
-  --block: #ff7db8;
-  --pale: #ffd0e5;
+  --fund: light-dark(#a6507f, #c46a9a);
 }
 .family {
-  --fund: light-dark(#b98200, #ffb81f);
-  --block: #ffb81f;
-  --pale: #ffe5a8;
+  --fund: light-dark(#a8741a, #b8862f);
 }
 .other {
-  --fund: light-dark(#1c8a6b, #3fd09c);
-  --block: #3fd09c;
-  --pale: #bbf0db;
+  --fund: light-dark(#178a72, #2e9e88);
 }
 .fixed {
-  --fund: light-dark(#879ca3, #7f9da7);
+  --fund: light-dark(#8791a3, #7d8ba3);
 }
 .dot {
   flex: none;
@@ -160,17 +151,17 @@ main:focus {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  background: var(--block);
-  color: var(--on-colour);
+  background: color-mix(in srgb, var(--fund) 16%, var(--card));
+  color: var(--fund);
 }
 
 /* Dark in both themes */
 .lid,
 .plan-out {
   color-scheme: dark;
-  --ink: #edf6f6;
-  --ink-soft: #a5bfc6;
-  --edge: #7f9da7;
+  --ink: #ffffff;
+  --ink-soft: #c3cee0;
+  --edge: #8a9ab5;
 }
 
 /* Controls */
@@ -263,7 +254,7 @@ select {
   background: var(--card);
 }
 input::placeholder {
-  color: light-dark(#66808a, #8fabb3);
+  color: light-dark(#667085, #97a3b8);
 }
 input[aria-invalid] {
   border-color: var(--bad) !important;
@@ -533,8 +524,9 @@ main {
   padding-bottom: 30px;
   overflow: hidden;
   border-radius: 30px 30px 0 0;
-  background: var(--pale);
-  color: var(--on-colour);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--ink);
 }
 .tin:last-child {
   padding-bottom: 0;
@@ -546,10 +538,10 @@ main {
 }
 .fill {
   height: 100%;
-  background: var(--block);
+  background: light-dark(color-mix(in srgb, var(--fund) 20%, var(--card)), color-mix(in srgb, var(--fund) 38%, var(--card)));
 }
 .tin.is-over .well {
-  background: repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--block) 60%, transparent) 10px 16px);
+  background: color-mix(in srgb, var(--bad) 9%, var(--card));
 }
 .tin.is-over .fill {
   visibility: hidden;
@@ -566,7 +558,7 @@ main {
   text-decoration: none;
 }
 .tin-text:focus-visible {
-  outline-color: var(--on-colour);
+  outline-color: var(--ink);
   outline-offset: -6px;
   border-radius: 26px;
 }
@@ -595,7 +587,7 @@ main {
   grid-row: 3;
   grid-column: 2 / -1;
   text-align: left;
-  color: #8d150d;
+  color: var(--bad);
 }
 .cover {
   position: absolute;
@@ -605,12 +597,12 @@ main {
   padding: 0 20px;
   border: 0;
   border-radius: 22px;
-  background: var(--on-colour);
-  color: #fff;
+  background: var(--strong);
+  color: var(--on-strong);
   font-weight: 680;
 }
 .cover:focus-visible {
-  outline-color: var(--on-colour);
+  outline-color: var(--ink);
 }
 @media (hover: hover) {
   .tin-text:hover .tin-name {
@@ -875,10 +867,14 @@ main {
   min-height: 66px;
   padding: 8px 10px;
   border-radius: 22px;
-  background: var(--pale);
-  color: var(--on-colour);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
   line-height: 1.25;
   cursor: pointer;
+}
+.tin-text .icon,
+.fund-pick .icon {
+  color: var(--fund);
 }
 .fund-pick .icon {
   width: 19px;
@@ -895,8 +891,8 @@ main {
   cursor: pointer;
 }
 .fund-pick label:has(:checked) {
-  background: var(--block);
-  box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 5px var(--on-colour);
+  background: color-mix(in srgb, var(--fund) 16%, var(--card));
+  box-shadow: inset 0 0 0 3px var(--fund);
 }
 .fund-pick label:has(:focus-visible) {
   outline: 3px solid var(--ink);
@@ -934,7 +930,7 @@ main {
   overscroll-behavior: contain;
 }
 .sheet::backdrop {
-  background: rgb(4 20 26 / 60%);
+  background: rgb(12 18 30 / 60%);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }

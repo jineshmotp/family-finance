@@ -134,9 +134,9 @@ Sources: [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [Wo
 
 ## 6. Design
 
-**Idea: the tiffin carrier, in blocks of colour.** One household's money packed into four stacked tins under one handle. The dark lid holds the big total; each tin below is a fund, and the solid part of its colour is what is left. An overspent tin turns striped. Restyled on 31 December 2026 after you asked for a newer look; the sums and functions did not change.
+**Idea: the tiffin carrier, kept plain.** One household's money packed into four stacked tins under one handle. The navy lid holds the big total; each tin below is a fund, and its tinted part is what is left. An overspent tin turns pale red. Restyled on 31 December 2026 for a newer look, then recoloured the same day because you wanted simpler, more professional colours.
 
-- **Colour means a fund and nothing else.** Emergency blue `#7E9BFF`, Entertainment pink `#FF7DB8`, Family yellow `#FFB81F`, Other green `#3FD09C`, always with dark text. Thin marks on white use deeper versions: `#3B66D1`, `#C2458F`, `#B98200`, `#1C8A6B`. Both sets keep neighbouring funds apart for colour-blind readers. The bright set is lighter than the chart guideline for dark backgrounds, chosen on purpose for the look; every fund also has its name, and most places its icon.
+- **Colour:** navy `#1E3A66` for the lid and main buttons, on white and cool grey `#F3F5F8`; in dark, slate `#0F1624` and `#182234`. Funds use small muted marks and light tints: Emergency blue `#2F62B8`, Entertainment plum `#A6507F`, Family ochre `#A8741A`, Other teal `#178A72`, each a step lighter in dark. Both sets pass the colour-blindness check, and every fund is also named in words.
 - **Light and dark:** follows the device until someone uses the sun or moon button; the choice is remembered in that browser.
 - **Shape:** large rounded cards, pill buttons, and a floating see-through bar on the phone.
 - **Type:** Anek Latin, from the Indian foundry Ek Type, now heavier and wider for headings and totals. It has a matching Malayalam family if you want Malayalam later. Fonts are served from the site itself, so no outside company sees a visit.
@@ -179,7 +179,7 @@ Compared again on 31 December 2026: Copilot Money, Monarch, YNAB and Goodbudget 
 | What they do well | What was done |
 |---|---|
 | One big balance first (Revolut, Copilot Money) | The total fills the lid, up to 96 px tall |
-| Confident, saturated colour (YNAB) | Four full-colour tins instead of small colour marks |
+| One main colour used with restraint (Copilot Money) | Navy for the total and main buttons; fund colours stay small. Full-colour tins were tried first and replaced at your request |
 | Rounded floating cards and pill buttons (Copilot Money, Revolut) | Used throughout, with the floating bar on the phone |
 | Dark mood (CRED) | A full dark theme, with a light one beside it |
 | A spending line through the month (Copilot Money) | Not built; "Month by month" compares whole months only |

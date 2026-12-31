@@ -33,8 +33,8 @@ export function ExpenseList({ expenses, onEdit }: { expenses: Expense[]; onEdit:
               radius={0}
               rowColor="var(--card)"
               textColor="var(--ink)"
-              actionColor="#C42B1C"
-              drawerColor="#C42B1C"
+              actionColor="#B3261E"
+              drawerColor="#B3261E"
               actions={[{ id: 'delete', label: 'Delete' }]}
               onCommit={() => remove(e)}
             >

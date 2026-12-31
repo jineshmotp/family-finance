@@ -141,7 +141,7 @@ export function App() {
           onClose={store.closeToast}
           background="var(--strong)"
           color="var(--on-strong)"
-          fuseColor="#3FD09C"
+          fuseColor="#8A9AB5"
           radius={22}
           duration={6000}
           slideMs={220}

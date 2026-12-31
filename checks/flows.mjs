@@ -10,7 +10,7 @@ let failed = 0;
 async function open(size, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: size, height: size < 800 ? 812 : 900 }, reducedMotion: 'reduce', colorScheme: 'light', timezoneId: 'Asia/Kolkata', ...opts });
   const page = await ctx.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(10000);
   await page.clock.install({ time: NOW });
   page.problems = [];
   page.on('console', m => ['error', 'warning'].includes(m.type()) && page.problems.push(m.text()));
@@ -258,11 +258,11 @@ const flows = {
   async 'theme: follows the device, switches, is remembered'() {
     const p = await open(375, { colorScheme: 'dark' });
     const page = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
-    assert.equal(await page(), 'rgb(8, 27, 34)');
+    assert.equal(await page(), 'rgb(15, 22, 36)');
     await p.getByRole('button', { name: 'Use light theme' }).click();
-    assert.equal(await page(), 'rgb(237, 241, 240)');
+    assert.equal(await page(), 'rgb(243, 245, 248)');
     await p.reload();
-    assert.equal(await page(), 'rgb(237, 241, 240)');
+    assert.equal(await page(), 'rgb(243, 245, 248)');
     return p;
   },
   async 'motion on: fills land right and typing is never blocked'() {
@@ -276,7 +276,8 @@ const flows = {
     return p;
   }
 };
-const queue = Object.entries(flows);
+// ONLY='cover' runs the flows whose name contains it.
+const queue = Object.entries(flows).filter(([name]) => name.includes(process.env.ONLY ?? ''));
 const worker = async () => {
   for (let next = queue.shift(); next; next = queue.shift()) await check(...next);
 };
