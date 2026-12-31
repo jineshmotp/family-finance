@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import type { Expense, Move, MonthKey, PlanVersion } from './lib/types';
 import { dateKey, monthOf } from './lib/dates';
 import { itemKey, type StateReply } from './lib/api';
+import { createLocal } from './local';
 import { createSync, type Base, type Snapshot, type Sync } from './sync';
 
 /** Today, kept right if the page stays open past midnight. */
@@ -25,7 +26,10 @@ export interface ToastMessage {
   undo?: () => void;
 }
 
-const sync: Sync = createSync({
+/** Only in the static sample version. Null in the real site. */
+export const sample = __SAMPLE_SITE__ ? createLocal() : null;
+
+const sync: Sync = __SAMPLE_SITE__ ? sample!.sync : createSync({
   fetch: (...args) => fetch(...args),
   storage: localStorage,
   now: () => Date.now(),

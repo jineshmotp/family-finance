@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "family-finance", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5235 }
+    { "name": "family-finance", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5235 },
+    { "name": "family-finance-pages", "runtimeExecutable": "npm", "runtimeArgs": ["run", "preview:pages"], "port": 5236 }
   ]
 }

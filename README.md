@@ -1,10 +1,18 @@
 # Family finance
 
-A shared money plan for two people. Runs on this Mac only, with sample figures. The plan is in `PLAN.md`.
+A shared money plan for two people. All figures in this project are invented. The plan is in `PLAN.md`.
 
 ## Try it
 
 `npm run dev` opens the site at http://127.0.0.1:5235/ with a test sign-in. For the second person, open the same address in a private window and pick the other test user. The test sign-in page can also put the sample figures back.
+
+## Static sample version
+
+For GitHub Pages: the same screens with invented figures, no service and no sign-in. What a visitor adds stays in their own browser. It is a separate build, so the real site cannot be switched into it.
+
+- `npm run build:pages` builds it into `dist-pages/`, for the address `/family-finance/`
+- `npm run preview:pages` serves that folder at http://127.0.0.1:5236/family-finance/
+- `npm run check:pages` builds it and clicks through it in Chrome
 
 ## Check it
 

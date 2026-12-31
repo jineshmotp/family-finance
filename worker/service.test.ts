@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { generateKeyPair } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, shared with the click-through checks
@@ -80,6 +80,20 @@ describe('the test sign-in', () => {
     expect(built).toContain('Cf-Access-Jwt-Assertion');
     expect(built).not.toMatch(/ff_test_user|\/dev\/|local-test|example\.test|Weekend trip/);
     expect(JSON.parse(readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, '')).main).toBe('worker/index.ts');
+  });
+  it('is not reachable through the static sample version either', () => {
+    // The two are separate builds, and the service serves only dist.
+    expect(readFileSync('vite.config.ts', 'utf8')).toContain("__SAMPLE_SITE__: 'false'");
+    for (const file of ['wrangler.jsonc', 'wrangler.dev.jsonc']) expect(readFileSync(file, 'utf8')).toContain('"directory": "dist"');
+    const site = (dir: string) => readdirSync(`${dir}/assets`).filter(f => f.endsWith('.js')).map(f => readFileSync(`${dir}/assets/${f}`, 'utf8')).join('');
+    if (existsSync('dist/assets')) {
+      expect(site('dist')).toContain('/api/change');
+      expect(site('dist')).not.toMatch(/Preview as|sample-version|Weekend trip/);
+    }
+    if (existsSync('dist-pages/assets')) {
+      expect(site('dist-pages')).toContain('Preview as');
+      expect(site('dist-pages')).not.toMatch(/\/api\/|Please sign in|Sign out/);
+    }
   });
   it('cannot be switched on by a cookie, a header, an address or a setting', async () => {
     const other = await startHousehold({ vars: { DEV: 'true', NODE_ENV: 'development', ENVIRONMENT: 'development' } });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Expense } from './lib/types';
-import { PEOPLE } from './data/funds';
-import { useStore } from './store';
+import { PEOPLE, PERSON_IDS } from './data/funds';
+import { sample, useStore } from './store';
 import { useRoute, type Page } from './route';
 import { Home } from './screens/Home';
 import { Expenses } from './screens/Expenses';
@@ -12,6 +12,7 @@ import { Icon } from './components/Icon';
 import { NeedsAnswer, SaveStatus } from './components/SaveStatus';
 import { Backup } from './screens/Backup';
 import { useTheme } from './theme';
+import RubberSegment from './components/reactbits/RubberSegment';
 import SwipeToast from './components/reactbits/SwipeToast';
 
 const PAGES: { page: Exclude<Page, 'backup'>; href: string; label: string }[] = [
@@ -61,10 +62,14 @@ export function App({ signIn }: { signIn?: string }) {
       >
         Skip to content
       </a>
-      <SaveStatus />
+      {__SAMPLE_SITE__ ? (
+        <p className="strip sample-note">Sample version. What you add stays in this browser and is not shared. Do not enter real salaries.</p>
+      ) : (
+        <SaveStatus />
+      )}
       <header className="top">
         <p className="brand">
-          <img src="/icon.svg" alt="" width="28" height="28" />
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="28" height="28" />
           <span>Family finance</span>
         </p>
         <nav className="nav" aria-label="Main">
@@ -80,9 +85,28 @@ export function App({ signIn }: { signIn?: string }) {
           </button>
         </nav>
         <div className="viewer">
-          <span>
-            Signed in as <b>{PEOPLE[store.person]}</b>
-          </span>
+          {__SAMPLE_SITE__ ? (
+            <>
+              <span>Preview as</span>
+              <RubberSegment
+                aria-label="Preview as"
+                items={PERSON_IDS.map(id => ({ value: id, label: PEOPLE[id] }))}
+                value={store.person}
+                onChange={v => sample!.setPerson(PERSON_IDS.find(id => id === v)!)}
+                trackColor="var(--track)"
+                thumbColor="var(--strong)"
+                textColor="var(--ink)"
+                activeTextColor="var(--on-strong)"
+                size="md"
+                squash={0}
+                radius={22}
+              />
+            </>
+          ) : (
+            <span>
+              Signed in as <b>{PEOPLE[store.person]}</b>
+            </span>
+          )}
           <button
             type="button"
             className="round theme"
@@ -95,7 +119,7 @@ export function App({ signIn }: { signIn?: string }) {
       </header>
 
       <main id="main" ref={main} tabIndex={-1}>
-        {signIn && (
+        {!__SAMPLE_SITE__ && signIn && (
           <p className="alert" role="alert">
             You are signed out, so nothing new can be saved or shown.{' '}
             {store.pending.length > 0 && store.kept && 'Changes that are not saved yet stay on this device until you are back. '}
@@ -104,21 +128,40 @@ export function App({ signIn }: { signIn?: string }) {
         )}
         {!store.kept && (
           <p className="alert" role="alert">
-            This browser is not letting the site keep unsaved changes. Leave the page open until it says all changes are saved.
+            {__SAMPLE_SITE__
+              ? 'This browser is not keeping what you add. It will be gone when you close the page.'
+              : 'This browser is not letting the site keep unsaved changes. Leave the page open until it says all changes are saved.'}
           </p>
         )}
-        <NeedsAnswer />
+        {!__SAMPLE_SITE__ && <NeedsAnswer />}
         {route.page === 'home' && <Home onEdit={setSheet} />}
         {route.page === 'expenses' && (
           <Expenses key={`${route.fund}-${route.month}`} fund={route.fund} month={route.month} onEdit={setSheet} />
         )}
         {route.page === 'plan' && <Plan draft={draft} setDraft={setDraft} />}
-        {route.page === 'backup' && <Backup onRestored={() => setDraft(null)} />}
+        {!__SAMPLE_SITE__ && route.page === 'backup' && <Backup onRestored={() => setDraft(null)} />}
         <footer className="note">
-          <p>
-            Both of you see and can change everything here. <a href="#/backup">Export and backup</a>.{' '}
-            <a href={store.signOut}>Sign out</a>.
-          </p>
+          {__SAMPLE_SITE__ ? (
+            <>
+              <p>All figures here are invented. Switching between Jinesh and Keerthi only shows how it looks for each of you.</p>
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  const undo = sample!.reset();
+                  setDraft(null);
+                  store.say('Sample figures are back', undo);
+                }}
+              >
+                Reset sample figures
+              </button>
+            </>
+          ) : (
+            <p>
+              Both of you see and can change everything here. <a href="#/backup">Export and backup</a>.{' '}
+              <a href={store.signOut}>Sign out</a>.
+            </p>
+          )}
         </footer>
       </main>
 

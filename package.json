@@ -7,9 +7,12 @@
     "dev": "wrangler d1 migrations apply DB --local -c wrangler.dev.jsonc && wrangler dev -c wrangler.dev.jsonc",
     "service": "wrangler deploy --dry-run --outdir dist-service --minify=false > dist-service.log 2>&1 || (cat dist-service.log; exit 1)",
     "build": "npm run typecheck && vite build && npm run -s service",
+    "build:pages": "npm run typecheck && vite build -c vite.pages.config.ts",
+    "preview:pages": "node checks/pages-server.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "test": "npm run -s service && vitest run",
-    "check": "checks/run.sh"
+    "check": "checks/run.sh",
+    "check:pages": "vite build -c vite.pages.config.ts --logLevel error && node checks/flows.mjs --pages"
   },
   "dependencies": {
     "@fontsource-variable/anek-latin": "^6.0.2",

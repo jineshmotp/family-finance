@@ -5,7 +5,11 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { startHousehold } from './household.mjs';
+import { servePages } from './pages-server.mjs';
+import { pagesFlows } from './pages-flows.mjs';
 import { sampleFor } from './sample.mjs';
+/** With --pages: the static sample version. It runs the flows that need no service, and its own. */
+const PAGES = process.argv.includes('--pages');
 const NOW = new Date('2026-12-31T12:00:00');
 const sample = await sampleFor('2026-12-31');
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -14,7 +18,7 @@ let failed = 0;
 /** A separate browser for each call, signed in as one of the two people. */
 const opener = house => async (size, { who = 'jinesh', loads = true, networkErrors = false, ...opts } = {}) => {
   const ctx = await browser.newContext({ viewport: { width: size, height: size < 800 ? 812 : 900 }, reducedMotion: 'reduce', colorScheme: 'light', timezoneId: 'Asia/Kolkata', ...opts });
-  if (who) await ctx.addCookies([{ name: 'who', value: who, url: house.url }]);
+  if (who && !PAGES) await ctx.addCookies([{ name: 'who', value: who, url: house.url }]);
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   await page.clock.install({ time: NOW });
@@ -83,6 +87,9 @@ const flows = {
   async 'phone: swipe a row, then tap Delete'(open, house) {
     const p = await open(375, { hasTouch: true });
     await p.goto(p.site + '#/expenses');
+    await p.locator('.page-head').waitFor(); // Home has rows too
+    // Clear of the floating bar, as a thumb would have it
+    await p.locator('.row').first().evaluate(e => e.scrollIntoView({ block: 'center' }));
     const box = await p.locator('.row').first().boundingBox();
     await p.mouse.move(box.x + 320, box.y + 30);
     await p.mouse.down();
@@ -533,15 +540,22 @@ const flows = {
   }
 };
 // ONLY='cover' runs the flows whose name contains it.
-const queue = Object.entries(flows).filter(([name]) => name.includes(process.env.ONLY ?? ''));
+const SHARED = [
+  'phone: add, undo, edit, delete, reload', 'phone: swipe a row, then tap Delete', 'filters add up', 'text is readable in both themes',
+  'salary and split change every total', 'zero salary', 'cover an overspent fund, and move it back', 'rupee amounts, too much, scale to fit',
+  'keyboard only: add an expense, close a sheet', 'no sideways scroll at 320, 375, 768 and 1440', 'keyboard: focus is never behind the floating bar',
+  'theme: follows the device, switches, is remembered', 'motion on: fills land right and typing is never blocked'
+];
+const chosen = PAGES ? { ...Object.fromEntries(SHARED.map(name => [name, flows[name]])), ...pagesFlows({ tin, big, toast, plan, add, row }) } : flows;
+const queue = Object.entries(chosen).filter(([name]) => name.includes(process.env.ONLY ?? ''));
 const worker = async () => {
   for (let next = queue.shift(); next; next = queue.shift()) await check(...next);
 };
 async function check(name, run) {
   let house;
   try {
-    house = await startHousehold();
-    await house.fill(sample);
+    house = PAGES ? await servePages() : await startHousehold();
+    if (!PAGES) await house.fill(sample);
     const open = opener(house);
     const p = await run(open, house);
     assert.deepEqual(p.problems, []);

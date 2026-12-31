@@ -14,6 +14,8 @@
   --bad: light-dark(#b3261e, #ff9d92);
   --shade: 0 18px 40px -18px light-dark(rgb(23 33 51 / 28%), rgb(0 0 0 / 70%));
   --nav-h: 66px;
+  /* Height of the sample version's fixed line; nothing in the real site */
+  --note-h: 0px;
   font-family: 'Anek Latin Variable', system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.4;
@@ -22,7 +24,7 @@
   font-variant-numeric: tabular-nums;
   -webkit-text-size-adjust: 100%;
   /* Keeps whatever has focus clear of the phone's floating bar */
-  scroll-padding: 16px 0 calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+  scroll-padding: calc(16px + var(--note-h)) 0 calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
 }
 [data-theme='light'] {
   color-scheme: light;
@@ -368,6 +370,23 @@ input[aria-invalid] {
 .strip[data-alert] .save-state {
   color: var(--bad);
   font-weight: 640;
+}
+.sample-note {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  padding-bottom: 6px;
+  background: var(--page);
+  color: var(--ink);
+  text-wrap: balance;
+}
+:root:has(.sample-note) {
+  --note-h: 52px;
+}
+@media (min-width: 768px) {
+  :root:has(.sample-note) {
+    --note-h: 32px;
+  }
 }
 .viewer b {
   color: var(--ink);
@@ -1370,7 +1389,7 @@ main {
   .quick {
     grid-area: 1 / 2 / span 2;
     position: sticky;
-    top: 20px;
+    top: calc(20px + var(--note-h));
     display: block;
     margin-top: 22px;
     padding: 24px;
@@ -1388,7 +1407,7 @@ main {
   }
   .months {
     position: sticky;
-    top: 20px;
+    top: calc(20px + var(--note-h));
     margin-top: 132px;
   }
   .plan {
@@ -1401,7 +1420,7 @@ main {
   }
   .plan-out {
     position: sticky;
-    top: 20px;
+    top: calc(20px + var(--note-h));
   }
   .save {
     grid-column: 1 / -1;

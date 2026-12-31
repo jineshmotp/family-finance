@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "worker/service.test.ts", "vite.config.ts"]
+  "include": ["src", "worker/service.test.ts", "vite.config.ts", "vite.pages.config.ts"]
 }

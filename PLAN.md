@@ -208,8 +208,10 @@ The sign-in and "no connection" screens are the tiffin carrier with its lid clos
 1. Plan and UI on sample data. **Done.**
 2. Design approved. **Done.**
 3. Shared, signed-in version on this Mac, with sample figures. **Done.**
-4. Accounts and going online, tested with sample figures on both phones. Waits for your word.
-5. Real figures, entered by the two of you, and a first backup.
+4. Static sample version for GitHub Pages: invented figures, changes kept in each browser, no sign-in and no sharing. **Built.**
+5. A screen for money already in the funds.
+6. Accounts and the shared version online, tested with sample figures on both phones. Waits for your word.
+7. Real figures, entered by the two of you, and a first backup.
 
 ## 8. Decisions
 
