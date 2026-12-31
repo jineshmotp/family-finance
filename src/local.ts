@@ -66,7 +66,8 @@ export function createLocal() {
     markOf: () => undefined,
     change(op) {
       // Another tab may have changed it since. Unkept changes live only in this page.
-      replace(applyOp((kept && readKept()) || snap.state!, op));
+      // The same rules as the server's, so what is kept can always be read again.
+      replace(readState(applyOp((kept && readKept()) || snap.state!, op), today()));
       return 0;
     },
     useMine: none,

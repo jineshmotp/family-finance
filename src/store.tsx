@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { Expense, Move, MonthKey, PlanVersion } from './lib/types';
+import type { Expense, Move, MonthKey, PlanVersion, StartingMoney } from './lib/types';
 import { dateKey, monthOf } from './lib/dates';
-import { itemKey, type StateReply } from './lib/api';
+import { itemKey, type Op, type StateReply } from './lib/api';
+import { Invalid } from './lib/validate';
 import { createLocal } from './local';
 import { createSync, type Base, type Snapshot, type Sync } from './sync';
 
@@ -63,6 +64,17 @@ function useStoreValue(snap: Snapshot, data: StateReply) {
   const state = snap.state!;
 
   return useMemo(() => {
+    const say = (title: string, undo?: () => void) => setToast({ id: Date.now() + Math.random(), title, undo });
+    const change = (op: Op, base: Base): Base => {
+      try {
+        return sync.change(op, base);
+      } catch (e) {
+        // Only the static sample version checks here; the real site hears it from the server.
+        if (!(e instanceof Invalid)) throw e;
+        say(`Not done. ${e.message}.`);
+        return base;
+      }
+    };
     const unsaved = new Set(pending.filter(p => p.status === 'waiting').map(p => itemKey(p.op)));
     return {
       state,
@@ -75,20 +87,22 @@ function useStoreValue(snap: Snapshot, data: StateReply) {
       reachable,
       kept,
       toast,
-      say: (title: string, undo?: () => void) => setToast({ id: Date.now() + Math.random(), title, undo }),
-      closeToast: () => setToast(null),
+      say,
+      /** Only the message that asks: another may have taken its place. */
+      closeToast: (id: number) => setToast(t => (t?.id === id ? null : t)),
       /** True while a change to this item has not reached the server. */
       isUnsaved: (key: string) => unsaved.has(key),
       markOf: sync.markOf,
       /** The version on screen now. Take it when a form opens, and pass it back when saving. */
       baseOf: sync.baseOf,
       // Each of these returns the base for undoing it.
-      putExpense: (value: Expense, base: Base) => sync.change({ kind: 'expense.put', value }, base),
-      removeExpense: (id: string, base: Base) => sync.change({ kind: 'expense.delete', id }, base),
-      putMove: (value: Move, base: Base) => sync.change({ kind: 'move.put', value }, base),
-      removeMove: (id: string, base: Base) => sync.change({ kind: 'move.delete', id }, base),
-      putPlan: (value: PlanVersion, base: Base) => sync.change({ kind: 'plan.put', value }, base),
-      removePlan: (from: MonthKey, base: Base) => sync.change({ kind: 'plan.delete', from }, base),
+      putExpense: (value: Expense, base: Base) => change({ kind: 'expense.put', value }, base),
+      removeExpense: (id: string, base: Base) => change({ kind: 'expense.delete', id }, base),
+      putMove: (value: Move, base: Base) => change({ kind: 'move.put', value }, base),
+      removeMove: (id: string, base: Base) => change({ kind: 'move.delete', id }, base),
+      putPlan: (value: PlanVersion, base: Base) => change({ kind: 'plan.put', value }, base),
+      removePlan: (from: MonthKey, base: Base) => change({ kind: 'plan.delete', from }, base),
+      putStart: (value: StartingMoney, base: Base) => change({ kind: 'start.put', value }, base),
       sync
     };
   }, [state, today, data.me, data.signOut, data.notice, pending, reachable, kept, toast]);

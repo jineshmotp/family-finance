@@ -1,4 +1,4 @@
-import { FUNDS, PEOPLE } from '../data/funds';
+import { FUND_IDS, FUNDS, PEOPLE } from '../data/funds';
 import type { Mark } from './api';
 import { filterExpenses } from './ledger';
 import type { DateKey, FinanceState } from './types';
@@ -8,9 +8,10 @@ const FORMAT = 'family-finance-backup';
 
 /** Quoted, and never read as a formula by a spreadsheet program. */
 const cell = (value: string): string => `"${(/^\s*[=+\-@]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
-const plain = (paise: number) => `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
+const plain = (paise: number) => 
+  `${paise < 0 ? '-' : ''}${Math.floor(Math.abs(paise) / 100)}.${String(Math.abs(paise) % 100).padStart(2, '0')}`;
 
-/** Every expense, newest first. Opens in Excel, Numbers and Google Sheets. */
+/** Every expense, newest first, then the starting money in columns of its own, so adding up the expenses stays right. Opens in Excel, Numbers and Google Sheets. */
 export function toSpreadsheet(state: FinanceState, marks: Record<string, Mark>): string {
   const rows = filterExpenses(state.expenses, {}).map(e => {
     const mark = marks[`expense:${e.id}`];
@@ -24,8 +25,13 @@ export function toSpreadsheet(state: FinanceState, marks: Record<string, Mark>):
       mark?.at ?? ''
     ].join(',');
   });
+  const start = [
+    '',
+    'Counts from,,Fund,Starting money in rupees',
+    ...FUND_IDS.map(id => `${state.startMonth}-01,,${cell(FUNDS[id].name)},${plain(state.startBalance[id])}`)
+  ];
   // The first character tells Excel the text is UTF-8.
-  return `\uFEFF${['Date,Amount in rupees,Fund,Note,Paid by,Last changed by,Last changed at', ...rows].join('\r\n')}\r\n`;
+  return `\uFEFF${['Date,Amount in rupees,Fund,Note,Paid by,Last changed by,Last changed at', ...rows, ...start].join('\r\n')}\r\n`;
 }
 
 export const toBackup = (state: FinanceState, at: string): string =>

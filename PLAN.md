@@ -18,6 +18,7 @@ Both people have the same rights: add, edit and delete any expense, change salar
 | Add expense | A sheet on the phone; always open beside the funds on a computer |
 | Expenses | What did we spend, on what, and who paid? Filter by month, fund, person or words |
 | Plan | Salaries, fixed costs, the split, and the emergency target |
+| Starting money | What each fund already held, and the month it counts from. Opened from Plan; Home points to it in a new, empty household |
 | Backup | A spreadsheet, a full backup, and putting a backup back. Linked at the bottom of every page |
 
 **Adding an expense on a phone.** Tap Add, type the amount, tap a fund, tap "Add to Family". Date is already today and the payer is already you. Tapping a recent item such as "Groceries" fills in the note and the fund together. Target: under five seconds, four taps plus the amount.
@@ -76,6 +77,28 @@ Balance = starting balance
 
 Leftover money stays in its fund and carries into the next month.
 
+### Starting money
+
+One amount for each fund: what was in it at the start of the first month, before that month's salary was shared out and before anything was spent. The screen shows what each fund holds today, now and after saving.
+
+*Worked example.* First month December, emergency 1,32,000. December's share is 24,000, so it holds 1,56,000. The target is 3,30,000: 1,74,000 ÷ 24,000 = 7.25, so 8 months to go.
+
+- **Zero** is a valid answer. "Start from zero" on Home says so in one tap.
+- **Above the target:** the target counts as reached. The monthly share does not stop by itself.
+- **Already overspent:** tick "Overspent" beside the amount. The fund starts below zero and its next share pays it back. Loans do not go here; their monthly payment is a fixed cost.
+- **Changing an amount later** changes that fund by the same sum in every month.
+
+**Changing the first month:**
+
+| Change | What happens |
+|---|---|
+| Later, and expenses or moves exist before it | Refused. It says how many, and which month is the latest possible |
+| Later, and nothing exists before it | Allowed. The shares of the months in between stop counting, and it says so. The plan stays in force |
+| Earlier | Allowed. The shares of the added months count, using the first plan. It asks for the expenses of those months too |
+| In the future | Not offered |
+
+The service checks this in the same step as the save, so an old expense and a later start that arrive together cannot both get in. The one refused is shown to the person who made it.
+
 ### Special cases
 
 - **Overspent month.** The fund goes below zero and says "Over by ₹…". Next month's share pays that back first. You can also move money from another fund. The site never moves money by itself.
@@ -105,7 +128,7 @@ This is budgeting arithmetic only. The site does not suggest investments or fina
 | Expense | id, amount in paise, fund, note, paid by, date |
 | Plan version | first month it applies, both salaries, fixed costs (name, amount, essential?), split (percent or amount), everyday essentials, target months |
 | Move | id, amount, from fund, to fund, month |
-| Starting balance | one figure per fund, and the first month |
+| Starting money | one amount per fund (below zero if overspent), the first month, and whether someone has entered it |
 
 Balances are always calculated from these records, never stored, so an edit cannot leave an old total behind. Every record also holds who last changed it, when, and a version number. The tables are in `migrations/`.
 
@@ -201,6 +224,8 @@ Export and backup, compared on 31 December 2026 from help pages, not inside the 
 | [Goodbudget](https://goodbudget.com/?p=5218) | Transactions as CSV | The same, plus who last changed each one |
 | Both | No page found for putting a full backup back with a preview | Preview side by side, then confirm |
 
+For starting money, [Goodbudget](https://goodbudget.com/?p=7869) has you add accounts first and then share that money into envelopes. Here it is one amount per fund, with the result shown before saving. YNAB was not compared for this.
+
 The sign-in and "no connection" screens are the tiffin carrier with its lid closed. They have no animation, because someone who sees them wants to get past them.
 
 ## 7. Build stages
@@ -209,7 +234,7 @@ The sign-in and "no connection" screens are the tiffin carrier with its lid clos
 2. Design approved. **Done.**
 3. Shared, signed-in version on this Mac, with sample figures. **Done.**
 4. Static sample version for GitHub Pages: invented figures, changes kept in each browser, no sign-in and no sharing. **Built.**
-5. A screen for money already in the funds.
+5. A screen for money already in the funds. **Built.**
 6. Accounts and the shared version online, tested with sample figures on both phones. Waits for your word.
 7. Real figures, entered by the two of you, and a first backup.
 
@@ -227,4 +252,4 @@ Settled on 31 December 2026:
 | Emergency target | 6 months |
 | Language | English |
 
-Still open: a new household starts empty, and there is no screen yet for money already in a fund on day one, such as existing emergency savings. It is needed before real figures go in.
+Added later: starting money may be below zero for a fund that is already overspent, and the first month can only move later when no expense or move would be lost.

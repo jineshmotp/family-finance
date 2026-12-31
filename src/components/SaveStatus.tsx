@@ -60,12 +60,16 @@ function describe(value: Value, today: string): string {
     const fixed = value.fixedCosts.reduce((sum, c) => sum + c.amount, 0);
     return `salaries ${formatRupees(value.salaries.jinesh)} and ${formatRupees(value.salaries.keerthi)}; ${value.fixedCosts.length} fixed costs, ${formatRupees(fixed)}; ${parts.join(', ')}; essentials ${formatRupees(value.everydayEssentials)} for ${value.targetMonths} months`;
   }
+  if ('startBalance' in value) {
+    const held = FUND_IDS.map(id => `${FUNDS[id].name} ${formatRupees(value.startBalance[id])}`).join(', ');
+    return `from ${monthName(value.startMonth)}: ${held}`;
+  }
   if ('to' in value) return `${formatRupees(value.amount)} from ${FUNDS[value.from].name} to ${FUNDS[value.to].name}`;
   return `${formatRupees(value.amount)} from ${FUNDS[value.fund].name}${value.note ? `, ${value.note}` : ''}, paid by ${PEOPLE[value.paidBy]}, ${dayName(value.date, today)}`;
 }
 
 const subject = (op: Op) =>
-  op.kind.startsWith('plan') ? `The saving plan for ${monthName('value' in op ? (op.value as { from: string }).from : (op as { from: string }).from)}` : op.kind.startsWith('move') ? 'A move between funds' : 'An expense';
+  op.kind === 'start.put' ? 'The starting money' : op.kind.startsWith('plan') ? `The saving plan for ${monthName('value' in op ? (op.value as { from: string }).from : (op as { from: string }).from)}` : op.kind.startsWith('move') ? 'A move between funds' : 'An expense';
 
 /** Changes the server would not take. Nothing here goes away until the person picks. */
 export function NeedsAnswer() {

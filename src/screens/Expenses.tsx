@@ -17,7 +17,9 @@ interface Props {
 
 export function Expenses({ fund: startFund, month: startMonth, onEdit }: Props) {
   const { state, month: thisMonth } = useStore();
-  const [month, setMonth] = useState(startMonth ?? thisMonth);
+  const [picked, setMonth] = useState(startMonth ?? thisMonth);
+  // The first month can move later while an earlier one is on screen.
+  const month = picked >= state.startMonth ? picked : thisMonth;
   const [fund, setFund] = useState<FundId | undefined>(startFund);
   const [paidBy, setPaidBy] = useState<PersonId | undefined>();
   const [text, setText] = useState('');

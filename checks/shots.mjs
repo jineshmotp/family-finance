@@ -18,10 +18,14 @@ const shoot = async ([width, height], colorScheme) => {
   await ctx.addCookies([{ name: 'who', value: 'jinesh', url: house.url }]);
   await page.reload();
   await page.locator('.shell').waitFor();
-  for (const name of ['home', 'expenses', 'plan', 'backup']) {
+  for (const name of ['home', 'expenses', 'plan', 'start', 'backup']) {
     await page.goto(house.url + (name === 'home' ? '#/' : `#/${name}`));
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(250);
+    if (name === 'start') {
+      await page.locator('#st-emergency').fill('75000');
+      await page.locator('#st-family').fill('2000');
+    }
     if (name === 'backup') {
       const file = { format: 'family-finance-backup', formatVersion: 1, savedAt: new Date().toISOString(), record: { ...sample, expenses: sample.expenses.slice(0, 30) } };
       await page.locator('#b-file').setInputFiles({ name: 'family-finance-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
@@ -53,6 +57,15 @@ const shoot = async ([width, height], colorScheme) => {
   await page.locator('.save-state', { hasText: 'No connection' }).waitFor();
   await page.waitForTimeout(150);
   await save('offline');
+  house.mode = 'ok';
+  await page.locator('.save-state', { hasText: 'All changes saved.' }).waitFor({ timeout: 20000 });
+  await house.fill({ ...sample, startBalance: { emergency: 0, entertainment: 0, family: 0, other: 0 }, expenses: [] });
+  await page.goto(house.url + '#/');
+  await page.reload();
+  await page.locator('.ask.first').waitFor();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForTimeout(150);
+  await save('first-visit');
   await ctx.close();
   await house.stop();
 };

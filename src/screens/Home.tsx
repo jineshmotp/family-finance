@@ -10,13 +10,15 @@ import { Carrier } from '../components/Carrier';
 import { Dialog } from '../components/Dialog';
 import { ExpenseForm } from '../components/ExpenseForm';
 import { ExpenseList } from '../components/ExpenseList';
+import { StartFirst } from './Start';
 import Counter from '../components/reactbits/Counter';
 
 export function Home({ onEdit }: { onEdit: (e: Expense) => void }) {
   const { state, today, month: thisMonth, person, removeMove, putMove, say, baseOf } = useStore();
   const [picked, setPicked] = useState<string | null>(null);
   const [covering, setCovering] = useState<FundId | null>(null);
-  const month = picked ?? thisMonth;
+  // The first month can move later while an earlier one is on screen.
+  const month = picked && picked >= state.startMonth ? picked : thisMonth;
   const now = month === thisMonth;
 
   const funds = useMemo(() => fundMonth(state, month), [state, month]);
@@ -29,6 +31,8 @@ export function Home({ onEdit }: { onEdit: (e: Expense) => void }) {
   const moves = state.moves.filter(m => m.month === month);
 
   return (
+    <>
+    <StartFirst />
     <div className="home">
       <Carrier
         funds={funds}
@@ -130,6 +134,7 @@ export function Home({ onEdit }: { onEdit: (e: Expense) => void }) {
 
       {covering && <CoverDialog fund={covering} onClose={() => setCovering(null)} />}
     </div>
+    </>
   );
 }
 

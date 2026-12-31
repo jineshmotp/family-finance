@@ -15,6 +15,12 @@ const sample = await sampleFor('2026-12-31');
 const browser = await chromium.launch({ channel: 'chrome' });
 let failed = 0;
 
+/** A household on its first day. */
+const EMPTY = startMonth => ({
+  startMonth, startBalance: { emergency: 0, entertainment: 0, family: 0, other: 0 }, expenses: [], moves: [],
+  plans: [{ ...sample.plans[0], from: startMonth, salaries: { jinesh: 0, keerthi: 0 }, fixedCosts: [], everydayEssentials: 0 }]
+});
+
 /** A separate browser for each call, signed in as one of the two people. */
 const opener = house => async (size, { who = 'jinesh', loads = true, networkErrors = false, ...opts } = {}) => {
   const ctx = await browser.newContext({ viewport: { width: size, height: size < 800 ? 812 : 900 }, reducedMotion: 'reduce', colorScheme: 'light', timezoneId: 'Asia/Kolkata', ...opts });
@@ -123,7 +129,7 @@ const flows = {
     let last;
     for (const colorScheme of ['light', 'dark']) {
       const p = await open(375, { colorScheme });
-      for (const h of ['#/', '#/expenses', '#/plan', '#/backup']) {
+      for (const h of ['#/', '#/expenses', '#/plan', '#/start', '#/backup']) {
         await p.goto(p.site + h);
         await p.waitForTimeout(100);
         const low = await p.evaluate(() => {
@@ -353,7 +359,7 @@ const flows = {
     const sheet = await get('Spreadsheet');
     assert.match(backup.suggestedFilename(), /^family-finance-backup-2026-12-31\.json$/);
     const rows = (await readFile(await sheet.path(), 'utf8')).trim().split('\r\n');
-    assert.equal(rows.length, 41);
+    assert.equal(rows.length, 47); // 40 and a heading; then the starting money: a gap, a heading and four funds
     assert.match(rows[1], /^2026-12-31,420\.00,"Family","Milk and bread","Keerthi"/);
     await p.goto(p.site + '#/');
     await add(p, '5000', 'Mistake');
@@ -407,6 +413,149 @@ const flows = {
     await p.getByRole('button', { name: 'Earlier month' }).click();
     assert.equal(await tin(p, 'family'), '₹3,750 left'); // November unchanged
     return p;
+  },
+  async 'starting money: preview, save, undo, reload, above the target'(open) {
+    const p = await open(375);
+    await plan(p);
+    assert.match(await p.locator('[aria-labelledby=p-start]').innerText(), /At the start of October 2026: Emergency ₹60,000\./);
+    await p.getByRole('link', { name: 'Change starting money' }).click();
+    await p.locator('.start').waitFor();
+    const cells = () => p.locator('.start .compare tbody td:last-child').allInnerTexts();
+    assert.deepEqual(await cells(), ['₹1,28,500', '−₹1,150', '₹12,274.50', '₹15,110', '₹26,234.50']);
+    assert.equal(await p.locator('.save').count(), 0);
+    await p.locator('#st-emergency').fill('75,000');
+    await p.locator('#st-entertainment').fill('-500'); // a typed minus ticks Overspent
+    assert.ok(await p.getByRole('checkbox', { name: 'Entertainment was overspent' }).isChecked());
+    await p.locator('#st-family').fill('2000');
+    // +15,000, −500, +2,000; and 3,30,000 − 1,43,500 = 1,86,500, ÷ 24,000 = 7.8, so 8 months
+    assert.deepEqual(await cells(), ['₹1,43,500', '−₹1,650', '₹14,274.50', '₹15,110', '₹27,734.50']);
+    assert.match(await p.locator('.start .goal').last().innerText(), /August 2027, 8 months/);
+    await p.locator('#st-other').fill('12x');
+    assert.ok(await p.getByRole('button', { name: 'Save', exact: true }).isDisabled());
+    await p.locator('#st-other').fill('');
+    await p.locator('.nav a', { hasText: 'Home' }).click(); // a look elsewhere keeps what is typed
+    assert.equal(await tin(p, 'emergency'), '₹1,28,500 saved');
+    await p.goto(p.site + '#/start');
+    assert.equal(await p.locator('#st-family').inputValue(), '2000');
+    await p.getByRole('button', { name: 'Save', exact: true }).click();
+    assert.equal(await toast(p), 'Starting money is ₹76,500');
+    assert.match(await p.locator('[aria-labelledby=p-start]').innerText(), /Emergency ₹75,000, Entertainment −₹500, Family ₹2,000/);
+    await p.locator('.nav a', { hasText: 'Home' }).click();
+    assert.equal(await tin(p, 'emergency'), '₹1,43,500 saved');
+    assert.equal(await big(p), '₹27,734.50');
+    await p.getByRole('button', { name: 'Undo' }).click();
+    assert.equal(await big(p), '₹26,234.50');
+    await p.goto(p.site + '#/start');
+    await p.locator('#st-emergency').fill('500000');
+    assert.match(await p.locator('.start .goal').last().innerText(), /has reached its target of ₹3,30,000/);
+    await p.getByRole('button', { name: 'Save', exact: true }).click();
+    await p.locator('[aria-labelledby=p-start]').waitFor();
+    assert.equal(await p.locator('.alert, .ask').count(), 0);
+    if (!PAGES) await saved(p);
+    await p.reload();
+    await p.goto(p.site + '#/');
+    assert.equal(await tin(p, 'emergency'), '₹5,68,500 saved');
+    assert.match(await p.locator('[data-tin=emergency] .tin-sub').innerText(), /^100% of ₹3,30,000/);
+    return p;
+  },
+  async 'starting money: the first month moves only when nothing is lost'(open) {
+    const p = await open(1440);
+    await p.goto(p.site + '#/start');
+    const pick = m => p.locator('#st-from').selectOption(m);
+    const button = p.getByRole('button', { name: 'Save', exact: true });
+    const cells = () => p.locator('.start .compare tbody td:last-child').allInnerTexts();
+    await pick('2026-11');
+    assert.match(await p.locator('#st-note').innerText(), /12 expenses are from before November 2026 and would stop counting\. Pick October 2026 or earlier/);
+    assert.ok(await button.isDisabled());
+    await pick('2026-08');
+    assert.match(await p.locator('#st-note').innerText(), /shares of August 2026 to September 2026 are added/);
+    // Two more months of 24,000 / 8,000 / 32,000 / 16,000
+    assert.deepEqual(await cells(), ['₹1,76,500', '₹14,850', '₹76,274.50', '₹47,110', '₹1,38,234.50']);
+    await button.click();
+    await p.goto(p.site + '#/');
+    assert.equal(await tin(p, 'family'), '₹76,274.50 left');
+    for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Earlier month' }).click();
+    assert.match(await p.locator('.month').innerText(), /August 2026/);
+    assert.ok(await p.getByRole('button', { name: 'Earlier month' }).isDisabled());
+    await p.goto(p.site + '#/start');
+    await pick('2026-10');
+    assert.match(await p.locator('#st-note').innerText(), /shares of August 2026 to September 2026 stop counting/);
+    await button.click();
+    await p.goto(p.site + '#/');
+    assert.equal(await big(p), '₹26,234.50');
+    return p;
+  },
+  async 'starting money: a new household is asked first, both see the answer'(open, house) {
+    await house.fill(EMPTY('2026-12'));
+    const [a, b] = await Promise.all([open(375), open(1440, { who: 'keerthi' })]);
+    for (const p of [a, b]) await p.locator('.ask', { hasText: 'Do you already have money set aside?' }).waitFor();
+    await a.getByRole('button', { name: 'Start from zero' }).click();
+    assert.equal(await a.locator('.ask').count(), 0);
+    await b.locator('.ask').waitFor({ state: 'detached', timeout: 8000 });
+    await a.getByRole('button', { name: 'Undo' }).click();
+    await b.locator('.ask').waitFor({ timeout: 8000 });
+    await b.getByRole('link', { name: 'Enter starting money' }).click();
+    assert.ok(await b.getByRole('button', { name: 'Start from zero' }).isEnabled());
+    await b.locator('#st-emergency').fill('132000');
+    await b.getByRole('button', { name: 'Save', exact: true }).click();
+    await b.locator('.plan-in').waitFor();
+    await a.locator('.ask').waitFor({ state: 'detached', timeout: 8000 });
+    assert.equal(await tin(a, 'emergency'), '₹1,32,000 saved');
+    await a.goto(a.site + '#/start');
+    assert.match(await a.locator('.start').innerText(), /Last changed by Keerthi, today at/);
+    assert.deepEqual(a.problems, []);
+    return b;
+  },
+  async 'starting money: a clash asks, offline waits'(open) {
+    const opts = { networkErrors: true };
+    const [a, b] = await Promise.all([open(375, opts), open(375, { who: 'keerthi', ...opts })]);
+    await Promise.all([a, b].map(p => p.goto(p.site + '#/start')));
+    await b.locator('#st-other').fill('700');
+    await a.locator('#st-other').fill('500');
+    await a.getByRole('button', { name: 'Save', exact: true }).click();
+    await saved(a);
+    await b.waitForTimeout(5000);
+    assert.equal(await b.locator('#st-other').inputValue(), '700');
+    await b.getByRole('button', { name: 'Save', exact: true }).click();
+    await b.locator('.ask', { hasText: 'The starting money was changed in two places' }).waitFor();
+    assert.match(await b.locator('.ask').innerText(), /Saved now: from October 2026: .*Other expenses ₹500 \(Jinesh[\s\S]*Yours, not saved: .*Other expenses ₹700/);
+    await b.getByRole('button', { name: 'Use mine' }).click();
+    await saved(b);
+    await a.context().setOffline(true);
+    await a.goto(a.site + '#/start');
+    await a.locator('#st-emergency').fill('61000');
+    await a.getByRole('button', { name: 'Save', exact: true }).click();
+    await isStatus(a, '1 change not saved yet, kept on this device');
+    await a.goto(a.site + '#/');
+    assert.equal(await tin(a, 'emergency'), '₹1,29,500 saved');
+    await a.context().setOffline(false);
+    await a.evaluate(() => dispatchEvent(new Event('online')));
+    // It was made on figures a had seen or not; either way nothing is lost silently.
+    await a.locator('.save-state', { hasText: /All changes saved|Your answer/ }).waitFor({ timeout: 20000 });
+    if (await a.locator('.ask').count()) await a.getByRole('button', { name: 'Use mine' }).click();
+    await saved(a);
+    await b.goto(b.site + '#/');
+    await b.locator('[data-tin=emergency] .tin-left', { hasText: '₹1,29,500' }).waitFor({ timeout: 8000 });
+    return b;
+  },
+  async 'starting money: an offline expense from before a later start is not lost'(open, house) {
+    await house.fill({ ...EMPTY('2026-10'), startSet: true });
+    const [a, b] = await Promise.all([open(375, { networkErrors: true }), open(1440, { who: 'keerthi' })]);
+    await a.context().setOffline(true);
+    await a.locator('.nav-add').click();
+    await a.locator('.sheet .amount input').fill('300');
+    await a.locator('.sheet input[type=date]').fill('2026-10-05');
+    await a.locator('.sheet .primary').click();
+    await isStatus(a, '1 change not saved yet');
+    await b.goto(b.site + '#/start');
+    await b.locator('#st-from').selectOption('2026-12');
+    await b.getByRole('button', { name: 'Save', exact: true }).click();
+    await saved(b);
+    await a.context().setOffline(false);
+    await a.locator('.ask', { hasText: 'An expense was not saved' }).waitFor({ timeout: 20000 });
+    assert.match(await a.locator('.ask').innerText(), /₹300 from/);
+    assert.deepEqual(b.problems, []);
+    return a;
   },
   async 'zero salary'(open, house) {
     const p = await open(375);
@@ -475,7 +624,7 @@ const flows = {
     let last;
     await Promise.all([320, 375, 768, 1440].map(async w => {
       const p = await open(w);
-      for (const h of ['#/', '#/expenses', '#/plan', '#/backup']) {
+      for (const h of ['#/', '#/expenses', '#/plan', '#/start', '#/backup']) {
         await p.goto(p.site + h);
         await p.waitForTimeout(150);
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w} ${h} scrolls sideways`);
@@ -501,7 +650,7 @@ const flows = {
   },
   async 'keyboard: focus is never behind the floating bar'(open, house) {
     const p = await open(375);
-    for (const h of ['#/', '#/expenses', '#/plan', '#/backup']) {
+    for (const h of ['#/', '#/expenses', '#/plan', '#/start', '#/backup']) {
       await p.goto(p.site + h);
       const hidden = [];
       for (let i = 0; i < 40; i++) {
@@ -542,6 +691,7 @@ const flows = {
 // ONLY='cover' runs the flows whose name contains it.
 const SHARED = [
   'phone: add, undo, edit, delete, reload', 'phone: swipe a row, then tap Delete', 'filters add up', 'text is readable in both themes',
+  'starting money: preview, save, undo, reload, above the target', 'starting money: the first month moves only when nothing is lost',
   'salary and split change every total', 'zero salary', 'cover an overspent fund, and move it back', 'rupee amounts, too much, scale to fit',
   'keyboard only: add an expense, close a sheet', 'no sideways scroll at 320, 375, 768 and 1440', 'keyboard: focus is never behind the floating bar',
   'theme: follows the device, switches, is remembered', 'motion on: fills land right and typing is never blocked'

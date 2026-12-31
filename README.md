@@ -4,7 +4,7 @@ A shared money plan for two people. All figures in this project are invented. Th
 
 ## Try it
 
-`npm run dev` opens the site at http://127.0.0.1:5235/ with a test sign-in. For the second person, open the same address in a private window and pick the other test user. The test sign-in page can also put the sample figures back.
+`npm run dev` opens the site at http://127.0.0.1:5235/ with a test sign-in. For the second person, open the same address in a private window and pick the other test user. The test sign-in page can also put the sample figures back, or empty the record to show what a new household sees.
 
 ## Static sample version
 

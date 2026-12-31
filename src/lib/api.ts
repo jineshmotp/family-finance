@@ -1,4 +1,4 @@
-import type { Expense, FinanceState, Move, MonthKey, PersonId, PlanVersion } from './types';
+import type { Expense, FinanceState, Move, MonthKey, PersonId, PlanVersion, StartingMoney } from './types';
 
 /** Shared by the site and the data service. */
 export type Op =
@@ -7,7 +7,8 @@ export type Op =
   | { kind: 'move.put'; value: Move }
   | { kind: 'move.delete'; id: string }
   | { kind: 'plan.put'; value: PlanVersion }
-  | { kind: 'plan.delete'; from: MonthKey };
+  | { kind: 'plan.delete'; from: MonthKey }
+  | { kind: 'start.put'; value: StartingMoney };
 
 /** Who last changed something, when, and at which revision. */
 export interface Mark {
@@ -35,7 +36,7 @@ export interface ChangeReply {
 }
 
 /** What the other person's version looks like when two changes meet. Null: it is no longer there. */
-export type Current = { value: Expense | Move | PlanVersion; mark: Mark } | null;
+export type Current = { value: Expense | Move | PlanVersion | StartingMoney; mark: Mark } | null;
 
 export type Problem = 'signed_out' | 'not_allowed' | 'not_set_up' | 'conflict' | 'refused' | 'other_person' | 'failed';
 export interface ErrorReply {
@@ -44,6 +45,9 @@ export interface ErrorReply {
   signIn?: string;
   current?: Current;
 }
+
+/** There is only one, unlike expenses, moves and plans. */
+export const START = 'start:1';
 
 export const itemKey = (op: Op): string => {
   switch (op.kind) {
@@ -59,6 +63,8 @@ export const itemKey = (op: Op): string => {
       return `plan:${op.value.from}`;
     case 'plan.delete':
       return `plan:${op.from}`;
+    case 'start.put':
+      return START;
   }
 };
 
@@ -82,5 +88,9 @@ export function applyOp(s: FinanceState, op: Op): FinanceState {
       };
     case 'plan.delete':
       return { ...s, plans: s.plans.filter(p => p.from !== op.from) };
+    case 'start.put': {
+      const { startSet: _, ...rest } = s;
+      return { ...rest, ...op.value };
+    }
   }
 }

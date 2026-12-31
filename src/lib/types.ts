@@ -50,9 +50,15 @@ export interface Move {
   month: MonthKey;
 }
 
-export interface FinanceState {
+/** What each fund held at the start of `startMonth`, before that month's share and expenses. Below zero: already overspent. */
+export interface StartingMoney {
   startMonth: MonthKey;
   startBalance: PerFund<Paise>;
+  /** True once someone has entered it, zeros included. Missing in older records. */
+  startSet?: true;
+}
+
+export interface FinanceState extends StartingMoney {
   plans: PlanVersion[];
   expenses: Expense[];
   moves: Move[];

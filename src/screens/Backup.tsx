@@ -4,7 +4,7 @@ import { monthName, monthOf } from '../lib/dates';
 import { download, readBackup, toBackup, toSpreadsheet } from '../lib/export';
 import { fundMonth, leftToSpend, total } from '../lib/ledger';
 import { formatRupees } from '../lib/money';
-import { planFor } from '../lib/plan';
+import { planFor, sumFunds } from '../lib/plan';
 import type { FinanceState } from '../lib/types';
 import { Invalid } from '../lib/validate';
 import { useStore } from '../store';
@@ -25,6 +25,7 @@ const facts = (s: FinanceState, month: string): [string, string][] => {
   const plan = planFor(s.plans, month);
   return [
     ['Starts in', monthName(s.startMonth)],
+    ['Starting money', formatRupees(sumFunds(s.startBalance))],
     ['Expenses', String(s.expenses.length)],
     ['Total spent', formatRupees(total(s.expenses))],
     ['Moves between funds', String(s.moves.length)],
@@ -101,7 +102,7 @@ export function Backup({ onRestored }: { onRestored: () => void }) {
         <section aria-labelledby="b-save">
           <h2 id="b-save">Save a copy</h2>
           <p className="help">
-            The spreadsheet lists every expense and opens in Excel, Numbers or Google Sheets. The full backup also holds the
+            The spreadsheet lists every expense and the starting money, and opens in Excel, Numbers or Google Sheets. The full backup also holds the
             salaries, plans and moves, and is the one that can be put back here. Both files can be read by anyone who has them, so
             keep them somewhere private.
           </p>
@@ -162,7 +163,7 @@ export function Backup({ onRestored }: { onRestored: () => void }) {
         <Dialog title="Replace everything?" onClose={() => setAsking(false)}>
           <div className="expense-form">
             <p>
-              All {loaded.now.state.expenses.length} expenses, the plans and the moves in the shared record will be replaced, for both
+              All {loaded.now.state.expenses.length} expenses, the plans, the moves and the starting money in the shared record will be replaced, for both
               of you. This cannot be undone here, so save a full backup of what is there now first.
             </p>
             <button type="button" className="secondary" disabled={busy} onClick={() => save('backup')}>

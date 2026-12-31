@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, shared with the click-through checks
 import { AUD, EMAILS, startHousehold, TEAM, token } from '../checks/household.mjs';
 import type { ChangeReply, Op } from '../src/lib/api';
+import { addMonths } from '../src/lib/dates';
 import { fundMonth } from '../src/lib/ledger';
 import { readBackup, toBackup, toSpreadsheet } from '../src/lib/export';
 import { sampleState } from '../src/data/sample';
@@ -264,12 +265,139 @@ describe('export and restore', () => {
     const rows = toSpreadsheet({ ...sample, expenses: tricky }, {}).trim().split('\r\n').slice(1);
     expect(rows[0]).toContain('100.50,"Family","Milk, ""fresh"""');
     expect(rows[1]).toContain(`0.05,"Family","'=HYPERLINK(""http://x"")"`);
-    const paise = toSpreadsheet(sample, {}).trim().split('\r\n').slice(1).reduce((n, r) => n + Math.round(Number(r.split(',')[1]) * 100), 0);
+    // Adding up the whole amount column gives the expenses alone; the starting money has its own.
+    const paise = toSpreadsheet(sample, {}).trim().split('\r\n').filter(r => /^\d/.test(r)).reduce((n, r) => n + Math.round(Number(r.split(',')[1]) * 100), 0);
     expect(paise).toBe(sample.expenses.reduce((n, e) => n + e.amount, 0));
+  });
+  it('puts the starting money at the end of the spreadsheet', () => {
+    const s = { ...sample, startBalance: { emergency: 6000050, entertainment: -50, family: 0, other: -120005 } };
+    expect(toSpreadsheet(s, {}).trimEnd().split('\r\n').slice(-6)).toEqual([
+      '', 'Counts from,,Fund,Starting money in rupees',
+      ...[['Emergency', '60000.50'], ['Entertainment', '-0.50'], ['Family', '0.00'], ['Other expenses', '-1200.05']].map(([n, v]) => `${sample.startMonth}-01,,"${n}",${v}`)
+    ]);
   });
   it('refuses files that are not backups', () => {
     for (const text of ['', '{', '[]', '{"format":"other"}', '{"format":"family-finance-backup","formatVersion":9}'])
       expect(() => readBackup(text, today)).toThrow();
+  });
+});
+
+describe('starting money', () => {
+  const month = today.slice(0, 7);
+  const zero = { emergency: 0, entertainment: 0, family: 0, other: 0 };
+  const put = (value: object, base = 0, as = 'jinesh', h = house, id: string = crypto.randomUUID()) =>
+    h.api('/api/change', { as, body: { id, base, op: { kind: 'start.put', value } } });
+  const fresh = async () => {
+    const h = await startHousehold();
+    await h.api('/api/state');
+    return h;
+  };
+
+  it('is saved with who and when, and only once per request', async () => {
+    const h = await fresh();
+    const before = (await h.api('/api/state')).body;
+    expect([before.state.startSet, before.marks['start:1']]).toEqual([undefined, undefined]);
+    const value = { startMonth: month, startBalance: { ...zero, emergency: 13200050, family: -5000 }, startSet: true };
+    const [a, b] = await Promise.all([put(value, 0, 'keerthi', h, 'one'), put(value, 0, 'keerthi', h, 'one')]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const after = (await h.api('/api/state')).body;
+    expect(after.state).toEqual({ ...before.state, ...value });
+    expect(after.marks['start:1']).toEqual(a.body.mark);
+    expect([a.body.mark.by, after.revision]).toEqual(['keerthi', before.revision + 1]);
+    await h.stop();
+  });
+  it('stops the second of two edits', async () => {
+    const h = await fresh();
+    const v = { startMonth: month, startBalance: zero, startSet: true };
+    const both = await Promise.all([put({ ...v, startBalance: { ...zero, other: 1 } }, 0, 'jinesh', h), put({ ...v, startBalance: { ...zero, other: 2 } }, 0, 'keerthi', h)]);
+    expect(both.map(r => r.status).sort()).toEqual([200, 409]);
+    const { state } = (await h.api('/api/state')).body;
+    const { current } = both.find(r => r.status === 409)!.body;
+    expect(current.value).toEqual({ startMonth: state.startMonth, startBalance: state.startBalance, startSet: true });
+    await h.stop();
+  });
+  it('refuses what it cannot be', async () => {
+    const before = await load();
+    const base = before.marks['start:1'].version;
+    for (const v of [
+      { startMonth: sample.startMonth, startBalance: { ...zero, family: 0.5 } }, { startMonth: sample.startMonth, startBalance: { ...zero, family: '5' } },
+      { startMonth: sample.startMonth, startBalance: { emergency: 0 } }, { startMonth: sample.startMonth, startBalance: { ...zero, family: 1e15 } },
+      { startMonth: '2099-01', startBalance: zero }, { startMonth: '2026-13', startBalance: zero }, { startBalance: zero }
+    ])
+      expect((await put(v, base)).status, JSON.stringify(v)).toBe(400);
+    expect(await load()).toEqual(before);
+  });
+  it('never leaves an expense or a move before the first month', async () => {
+    const h = await startHousehold();
+    const old = addMonths(month, -2);
+    const e = expense({ date: `${old}-10` });
+    const m = { id: 'm1', amount: 100, from: 'other', to: 'family', month: old };
+    await h.fill({ ...sample, startMonth: old, plans: [{ ...sample.plans[0], from: old }], expenses: [e], moves: [m] });
+    const get = async () => (await h.api('/api/state')).body;
+    const send = (op: object, base = 0) => h.api('/api/change', { body: { id: crypto.randomUUID(), base, op } });
+    const later = { startMonth: month, startBalance: zero, startSet: true };
+    let s = await get();
+    let r = await put(later, s.marks['start:1'].version, 'jinesh', h);
+    expect([r.status, r.body.message]).toEqual([400, 'There are expenses or moves from before that month, and they would stop counting']);
+    const gone = (await send({ kind: 'expense.delete', id: e.id }, s.marks[`expense:${e.id}`].version)).body.mark.version;
+    expect((await put(later, s.marks['start:1'].version, 'jinesh', h)).status).toBe(400); // the move is still there
+    await send({ kind: 'move.delete', id: 'm1' }, s.marks['move:m1'].version);
+    r = await put(later, s.marks['start:1'].version, 'jinesh', h);
+    expect(r.status).toBe(200);
+    // Bringing the deleted ones back would hide them, so it is refused too.
+    expect((await send({ kind: 'expense.put', value: e }, gone)).status).toBe(400);
+    s = await get();
+    expect([s.state.startMonth, s.state.expenses, s.state.plans.length]).toEqual([month, [], 1]);
+    // The older plan still counts, and a backup with it can be restored.
+    expect(readBackup(toBackup(s.state, ''), today).state).toEqual(s.state);
+    await h.stop();
+  });
+  it('keeps that rule when an old expense and a later start arrive together', async () => {
+    for (let i = 0; i < 6; i++) {
+      const h = await startHousehold();
+      const old = addMonths(month, -1);
+      await h.fill({ ...sample, startMonth: old, expenses: [] });
+      const base = (await h.api('/api/state')).body.marks['start:1'].version;
+      const r = await Promise.all([
+        put({ startMonth: month, startBalance: zero, startSet: true }, base, 'keerthi', h),
+        h.api('/api/change', { body: { id: 'x', base: 0, op: { kind: 'expense.put', value: expense({ date: `${old}-03` }) } } })
+      ]);
+      expect(r.map((x: { status: number }) => x.status).sort()).toEqual([200, 400]);
+      await h.stop();
+    }
+  });
+  it('carries through a backup, and takes one from before it existed', async () => {
+    const h = await fresh();
+    const s = { ...sample, startSet: true as const, startBalance: { ...zero, emergency: 50000000, other: -100 } };
+    await h.fill(readBackup(toBackup(s, ''), today).state);
+    const a = (await h.api('/api/state')).body;
+    expect(a.state).toEqual(s);
+    const old = JSON.stringify({ format: 'family-finance-backup', formatVersion: 1, savedAt: '', record: sample });
+    expect(old).not.toContain('startSet');
+    await h.fill(readBackup(old, today).state);
+    expect((await h.api('/api/state')).body.state).toEqual(sample);
+    // An edit begun before the restore asks first.
+    expect((await put({ startMonth: s.startMonth, startBalance: zero }, a.marks['start:1'].version, 'jinesh', h)).status).toBe(409);
+    await h.stop();
+  });
+  it('is added to a database that already holds data, without touching it', async () => {
+    const e = expense();
+    const h = await startHousehold({
+      oldData: async (db: any) => {
+        await db.prepare("INSERT INTO meta VALUES (1, 7, ?1, ?2)").bind(sample.startMonth, JSON.stringify(sample.startBalance)).run();
+        await db.prepare("INSERT INTO plans VALUES (?1, ?2, 1, 0, 'jinesh', '2026-01-01')").bind(sample.plans[0].from, JSON.stringify(sample.plans[0])).run();
+        await db.prepare("INSERT INTO expenses (id, amount, fund, note, paid_by, date, version, changed_by, changed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 7, 'keerthi', '2026-01-02')")
+          .bind(e.id, e.amount, e.fund, e.note, e.paidBy, e.date).run();
+      }
+    });
+    const before = (await h.api('/api/state')).body;
+    expect(before.revision).toBe(7);
+    expect(before.state).toEqual({ ...sample, expenses: [e] });
+    expect(before.marks[`expense:${e.id}`]).toEqual({ version: 7, by: 'keerthi', at: '2026-01-02' });
+    expect((await put({ startMonth: sample.startMonth, startBalance: { ...zero, emergency: 100 }, startSet: true }, 0, 'jinesh', h)).status).toBe(200);
+    const after = (await h.api('/api/state')).body;
+    expect([after.revision, after.state.expenses, after.state.startBalance.emergency]).toEqual([8, [e], 100]);
+    await h.stop();
   });
 });
 

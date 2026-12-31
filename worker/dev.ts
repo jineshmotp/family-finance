@@ -1,5 +1,6 @@
 import { exportJWK, createLocalJWKSet, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose';
 import { PEOPLE, PERSON_IDS } from '../src/data/funds';
+import { emptyState } from '../src/lib/validate';
 import { sampleState } from '../src/data/sample';
 import type { PersonId } from '../src/lib/types';
 import { handle, type Env } from './api';
@@ -45,7 +46,7 @@ ${said ? `<p role="status"><b>${said}</b></p>` : ''}
       (p, i) => `<button name="who" value="${p}">Test user ${i + 1}, opens as ${PEOPLE[p]}</button>`
     ).join('')}</form>
 <p>To see both at once, open this page again in a private window and pick the other one.</p>
-${who ? `<form method="post" action="/dev/reset"><button class="plain">Put the sample figures back</button></form>` : ''}</main></html>`,
+${who ? `<form method="post" action="/dev/reset"><button class="plain">Put the sample figures back</button></form><form method="post" action="/dev/empty"><button class="plain">Start empty, as on the first day</button></form>` : ''}</main></html>`,
     { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
   );
 
@@ -58,9 +59,9 @@ export default {
     const cookie = new RegExp(`(?:^|;\\s*)${COOKIE}=(\\w+)`).exec(request.headers.get('Cookie') ?? '')?.[1];
     const who = PERSON_IDS.find(p => p === cookie);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-    const fill = async (person: PersonId) => {
+    const fill = async (person: PersonId, state = sampleState(today)) => {
       const { revision } = await readMeta(env.DB, today, person);
-      await replaceAll(env.DB, crypto.randomUUID(), revision, sampleState(today), person);
+      await replaceAll(env.DB, crypto.randomUUID(), revision, state, person);
     };
 
     if (url.pathname.startsWith('/dev/')) {
@@ -77,6 +78,10 @@ export default {
       if (url.pathname === '/dev/reset' && request.method === 'POST' && who) {
         await fill(who);
         return page(who, 'The sample figures are back.');
+      }
+      if (url.pathname === '/dev/empty' && request.method === 'POST' && who) {
+        await fill(who, emptyState(today));
+        return page(who, 'The record is empty now, as on the first day.');
       }
       if (url.pathname === '/dev/sign-out')
         return new Response(null, { status: 303, headers: { Location: '/dev/sign-in', 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0` } });

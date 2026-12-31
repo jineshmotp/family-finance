@@ -9,6 +9,8 @@ import { formatRupees, parsePercent, parseRupees, toInput } from '../lib/money';
 import { checkSplit, convertSplit, emergencyGoal, fitSplit, monthPlan, perFund, planFor, sumFunds } from '../lib/plan';
 import { useStore } from '../store';
 import type { Base } from '../sync';
+import { GoalText } from '../components/GoalText';
+import { StartSummary } from './Start';
 import { Icon } from '../components/Icon';
 import RubberSegment from '../components/reactbits/RubberSegment';
 
@@ -274,6 +276,8 @@ export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: D
             {formatRupees(goal.essentialMonth)} a month.
           </p>
         </section>
+
+        <StartSummary />
       </div>
 
       <aside className="plan-out" aria-labelledby="p-result">
@@ -315,17 +319,7 @@ export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: D
           )}
         </dl>
 
-        <p className="goal">
-          {goal.target === 0
-            ? 'Set the months to cover to get an emergency target.'
-            : goal.remaining === 0
-              ? `The emergency fund has reached its target of ${formatRupees(goal.target)}.`
-              : `The emergency target is ${formatRupees(goal.target)}. ${
-                  goal.monthsToGo === null
-                    ? 'With no monthly share it has no finish date.'
-                    : `At this rate you reach it in ${monthName(goal.doneBy!)}, ${goal.monthsToGo} ${goal.monthsToGo === 1 ? 'month' : 'months'} from now.`
-                }`}
-        </p>
+        <GoalText goal={goal} />
       </aside>
 
       {(dirty || !check.ok || result.shortfall > 0) && (

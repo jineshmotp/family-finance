@@ -3,7 +3,7 @@ import type { Expense, FinanceState, PerFund, PlanVersion } from './types';
 import { formatRupees, groupIndian, parsePercent, parseRupees, toInput } from './money';
 import { addMonths, dayName, daysInMonth, daysLeft, monthRange } from './dates';
 import { checkSplit, convertSplit, emergencyGoal, fitSplit, monthPlan, planFor, savePlan, sumFunds } from './plan';
-import { filterExpenses, frequentNotes, byDay, fundMonth, leftToSpend, perDay, spentByMonth, total } from './ledger';
+import { filterExpenses, frequentNotes, byDay, fundMonth, leftToSpend, perDay, recordsBefore, spentByMonth, total } from './ledger';
 import { sampleState } from '../data/sample';
 
 const rs = (n: number) => n * 100;
@@ -195,6 +195,55 @@ describe('fund balances', () => {
   it('gives whole rupees a day', () => {
     expect(perDay(rs(1000), 3)).toBe(rs(333));
     expect(perDay(-rs(5), 3)).toBe(0);
+  });
+});
+
+describe('starting money', () => {
+  const at = (s: FinanceState, month = '2026-12') => {
+    const f = fundMonth(s, month);
+    return [f.emergency.balance, f.entertainment.balance, f.family.balance, f.other.balance].map(n => n / 100);
+  };
+  const goal = (s: FinanceState) => {
+    const f = fundMonth(s, '2026-12').emergency;
+    return emergencyGoal(s.plans[0], f.balance, f.share, '2026-12');
+  };
+  // One month's shares are 24,000 / 8,000 / 32,000 / 16,000 and the target is 3,30,000.
+  const december = (...start: [number, number, number, number]) =>
+    state({ startMonth: '2026-12', startBalance: funds(...(start.map(rs) as typeof start)), expenses: [spend('2026-12-05', 1500.5, 'family')] });
+
+  it('starts from zero', () => {
+    expect(at(december(0, 0, 0, 0))).toEqual([24000, 8000, 30499.5, 16000]);
+  });
+  it('adds what was there, once', () => {
+    expect(at(december(132000, 1000, 500, 250.25))).toEqual([156000, 9000, 30999.5, 16250.25]);
+    // 3,30,000 − 1,56,000 = 1,74,000; ÷ 24,000 = 7.25, so 8 months
+    expect(goal(december(132000, 0, 0, 0))).toMatchObject({ remaining: rs(174000), monthsToGo: 8, doneBy: '2027-08' });
+  });
+  it('knows a fund above the target is done', () => {
+    expect(at(december(500000, 0, 0, 0))[0]).toBe(524000);
+    expect(goal(december(500000, 0, 0, 0))).toMatchObject({ remaining: 0, monthsToGo: 0 });
+  });
+  it('pays an overspent fund back from its next share', () => {
+    expect(at(december(0, -10000, -5000, 0))).toEqual([24000, -2000, 25499.5, 16000]);
+  });
+  it('changing the amount later moves every month by the same sum', () => {
+    const s = sampleState('2026-12-31');
+    const more = { ...s, startBalance: { ...s.startBalance, emergency: rs(75000) } };
+    for (const m of ['2026-10', '2026-11', '2026-12']) expect(at(more, m)[0] - at(s, m)[0]).toBe(15000);
+  });
+  it('an earlier first month adds its shares, a later one drops them', () => {
+    const s = december(0, 0, 0, 0);
+    expect(at({ ...s, startMonth: '2026-11' })).toEqual([48000, 16000, 62499.5, 32000]);
+    expect(at({ ...s, startMonth: '2026-10' })).toEqual([72000, 24000, 94499.5, 48000]);
+  });
+  it('an older plan stays in force when the start moves later', () => {
+    expect(monthPlan(planFor(december(0, 0, 0, 0).plans, '2026-12')).shares.family).toBe(rs(32000));
+  });
+  it('finds what would stop counting', () => {
+    const s = state({ expenses: [spend('2026-10-31', 1, 'other'), spend('2026-11-01', 1, 'other')], moves: [{ id: 'm', amount: 1, from: 'other', to: 'family', month: '2026-11' }] });
+    expect(recordsBefore(s, '2026-10')).toEqual({ expenses: 0, moves: 0, first: null });
+    expect(recordsBefore(s, '2026-11')).toEqual({ expenses: 1, moves: 0, first: '2026-10' });
+    expect(recordsBefore(s, '2026-12')).toEqual({ expenses: 2, moves: 1, first: '2026-10' });
   });
 });
 

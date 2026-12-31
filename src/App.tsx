@@ -10,12 +10,13 @@ import { Dialog } from './components/Dialog';
 import { ExpenseForm } from './components/ExpenseForm';
 import { Icon } from './components/Icon';
 import { NeedsAnswer, SaveStatus } from './components/SaveStatus';
+import { Start, type StartDraft } from './screens/Start';
 import { Backup } from './screens/Backup';
 import { useTheme } from './theme';
 import RubberSegment from './components/reactbits/RubberSegment';
 import SwipeToast from './components/reactbits/SwipeToast';
 
-const PAGES: { page: Exclude<Page, 'backup'>; href: string; label: string }[] = [
+const PAGES: { page: Exclude<Page, 'backup' | 'start'>; href: string; label: string }[] = [
   { page: 'home', href: '#/', label: 'Home' },
   { page: 'expenses', href: '#/expenses', label: 'Expenses' },
   { page: 'plan', href: '#/plan', label: 'Plan' }
@@ -28,6 +29,7 @@ export function App({ signIn }: { signIn?: string }) {
   const [sheet, setSheet] = useState<Expense | 'new' | null>(null);
   // Kept here so an unsaved plan survives a look at another page.
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [startDraft, setStartDraft] = useState<StartDraft | null>(null);
   const main = useRef<HTMLElement>(null);
   const firstPage = useRef(true);
 
@@ -41,7 +43,7 @@ export function App({ signIn }: { signIn?: string }) {
   }, [atRisk]);
 
   useEffect(() => {
-    document.title = `${PAGES.find(p => p.page === route.page)?.label ?? 'Backup'}, Family finance`;
+    document.title = `${PAGES.find(p => p.page === route.page)?.label ?? (route.page === 'start' ? 'Starting money' : 'Backup')}, Family finance`;
     if (firstPage.current) {
       firstPage.current = false;
       return;
@@ -74,7 +76,7 @@ export function App({ signIn }: { signIn?: string }) {
         </p>
         <nav className="nav" aria-label="Main">
           {PAGES.map(p => (
-            <a key={p.page} href={p.href} aria-current={route.page === p.page ? 'page' : undefined}>
+            <a key={p.page} href={p.href} aria-current={route.page === p.page ? 'page' : route.page === 'start' && p.page === 'plan' ? 'true' : undefined}>
               <Icon name={p.page} />
               {p.label}
             </a>
@@ -139,7 +141,15 @@ export function App({ signIn }: { signIn?: string }) {
           <Expenses key={`${route.fund}-${route.month}`} fund={route.fund} month={route.month} onEdit={setSheet} />
         )}
         {route.page === 'plan' && <Plan draft={draft} setDraft={setDraft} />}
-        {!__SAMPLE_SITE__ && route.page === 'backup' && <Backup onRestored={() => setDraft(null)} />}
+        {route.page === 'start' && <Start draft={startDraft} setDraft={setStartDraft} />}
+        {!__SAMPLE_SITE__ && route.page === 'backup' && (
+          <Backup
+            onRestored={() => {
+              setDraft(null);
+              setStartDraft(null);
+            }}
+          />
+        )}
         <footer className="note">
           {__SAMPLE_SITE__ ? (
             <>
@@ -150,6 +160,7 @@ export function App({ signIn }: { signIn?: string }) {
                 onClick={() => {
                   const undo = sample!.reset();
                   setDraft(null);
+                  setStartDraft(null);
                   store.say('Sample figures are back', undo);
                 }}
               >
@@ -178,7 +189,7 @@ export function App({ signIn }: { signIn?: string }) {
           title={store.toast.title}
           actionLabel={store.toast.undo ? 'Undo' : ''}
           onAction={store.toast.undo}
-          onClose={store.closeToast}
+          onClose={() => store.closeToast(store.toast!.id)}
           background="var(--strong)"
           color="var(--on-strong)"
           fuseColor="#8A9AB5"

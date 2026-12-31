@@ -39,6 +39,13 @@ export function fundMonth(state: FinanceState, month: MonthKey): PerFund<FundMon
   return out;
 }
 
+/** Expenses and moves from before a month. If the record started there, they would stop counting. */
+export function recordsBefore(state: FinanceState, month: MonthKey): { expenses: number; moves: number; first: MonthKey | null } {
+  const expenses = state.expenses.map(e => monthOf(e.date)).filter(m => m < month);
+  const moves = state.moves.map(m => m.month).filter(m => m < month);
+  return { expenses: expenses.length, moves: moves.length, first: [...expenses, ...moves].sort()[0] ?? null };
+}
+
 /** Left across the three spending funds. An overspent fund brings it down. */
 export const leftToSpend = (funds: PerFund<FundMonth>): Paise =>
   SPENDING_FUNDS.reduce((sum, id) => sum + funds[id].balance, 0);

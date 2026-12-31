@@ -8,7 +8,7 @@ await Promise.all(
   ['light', 'dark'].flatMap(colorScheme =>
     [[375, 812], [768, 1024], [1440, 900]].map(async ([width, height]) => {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme, locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
-      for (const name of ['home', 'expenses', 'plan']) {
+      for (const name of ['home', 'expenses', 'plan', 'start']) {
         await page.goto(site.url + (name === 'home' ? '#/' : `#/${name}`));
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(250);

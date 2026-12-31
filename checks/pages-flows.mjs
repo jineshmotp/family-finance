@@ -80,6 +80,56 @@ export const pagesFlows = ({ tin, big, toast, plan, add, row }) => ({
     assert.equal(await big(p), '₹26,234.50');
     return p;
   },
+  async 'pages: a copy kept by the earlier version still works, and gets starting money'(open) {
+    const p = await open(375);
+    await add(p, '250', 'From before');
+    // The earlier version kept exactly these five things.
+    await p.evaluate(() => {
+      const key = 'family-finance:sample-version';
+      const { startMonth, startBalance, plans, expenses, moves } = JSON.parse(localStorage.getItem(key));
+      localStorage.setItem(key, JSON.stringify({ startMonth, startBalance, plans, expenses, moves }));
+    });
+    await p.reload();
+    await row(p, 'From before').waitFor();
+    assert.equal(await tin(p, 'family'), '₹12,024.50 left');
+    await p.goto(p.site + '#/start');
+    await p.locator('#st-family').fill('1000');
+    await p.getByRole('button', { name: 'Save', exact: true }).click();
+    await p.reload();
+    await p.goto(p.site + '#/');
+    assert.equal(await tin(p, 'family'), '₹13,024.50 left');
+    await row(p, 'From before').waitFor();
+    return p;
+  },
+  async 'pages: an undo that would hide an expense is refused, and nothing is lost'(open) {
+    const p = await open(375);
+    await p.evaluate(() => {
+      const key = 'family-finance:sample-version';
+      const fund = n => ({ emergency: n, entertainment: n, family: n, other: n });
+      localStorage.setItem(key, JSON.stringify({
+        startMonth: '2026-10', startBalance: fund(0), moves: [],
+        plans: [{ from: '2026-10', salaries: { jinesh: 0, keerthi: 0 }, fixedCosts: [], split: { mode: 'percent', percent: fund(2500) }, everydayEssentials: 0, targetMonths: 6 }],
+        expenses: [{ id: 'a', amount: 100, fund: 'other', note: 'October', paidBy: 'jinesh', date: '2026-10-05' }, { id: 'b', amount: 200, fund: 'other', note: 'December', paidBy: 'jinesh', date: '2026-12-05' }]
+      }));
+    });
+    await p.reload();
+    await p.locator('.ask', { hasText: 'Do you already have money set aside?' }).waitFor();
+    const q = await p.context().newPage();
+    await q.clock.install({ time: new Date('2026-12-31T12:00:00') });
+    await q.goto(p.site + '#/start');
+    await p.goto(p.site + '#/expenses?month=2026-10');
+    await row(p, 'October').locator('.row-main').click();
+    await p.locator('.sheet .danger').click();
+    await q.locator('#st-from').selectOption('2026-12');
+    await q.getByRole('button', { name: 'Save', exact: true }).click();
+    await q.locator('[aria-labelledby=p-start]', { hasText: 'December 2026' }).waitFor();
+    await p.getByRole('button', { name: 'Undo' }).click();
+    assert.match(await toast(p), /^Not done\. Date is outside this record/);
+    await p.reload();
+    await p.goto(p.site + '#/expenses');
+    await row(p, 'December').waitFor();
+    return p;
+  },
   async 'pages: storage blocked is said, and the page still works'(open) {
     const p = await open(375);
     await p.context().addInitScript(() => {
@@ -103,7 +153,7 @@ export const pagesFlows = ({ tin, big, toast, plan, add, row }) => ({
       for (const width of [320, 375, 768, 1440]) {
         await p.emulateMedia({ colorScheme: scheme });
         await p.setViewportSize({ width, height: 812 });
-        for (const hash of ['#/', '#/expenses', '#/plan']) {
+        for (const hash of ['#/', '#/expenses', '#/plan', '#/start']) {
           await p.goto(p.site + hash);
           await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
           const seen = await p.locator('.sample-note').evaluate(e => {

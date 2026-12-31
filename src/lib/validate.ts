@@ -3,7 +3,7 @@ import type { Op } from './api';
 import { addDays, daysInMonth, monthOf } from './dates';
 import { MAX_PAISE } from './money';
 import { checkSplit, perFund } from './plan';
-import type { DateKey, Expense, FinanceState, FixedCost, FundId, Move, MonthKey, PerFund, PersonId, PlanVersion, Split } from './types';
+import type { DateKey, Expense, FinanceState, FixedCost, FundId, Move, MonthKey, PerFund, PersonId, PlanVersion, Split, StartingMoney } from './types';
 
 /** Rebuilds everything from unknown input, field by field, so nothing unexpected gets through. */
 export class Invalid extends Error {}
@@ -72,6 +72,17 @@ function readSplit(v: unknown): Split {
   return no('Split is not valid');
 }
 
+export function readStart(v: unknown, today: DateKey): StartingMoney {
+  const o = object(v, 'Starting money');
+  // A day of room, as for other months.
+  const startMonth = isMonth(o.startMonth) && o.startMonth <= monthOf(addDays(today, 1)) ? o.startMonth : no('First month is not valid');
+  return {
+    startMonth,
+    startBalance: amounts(o.startBalance, 'Starting balance', -MAX_PAISE, MAX_PAISE),
+    ...(o.startSet === true && { startSet: true as const })
+  };
+}
+
 export function readPlan(v: unknown, l: Limits): PlanVersion {
   const o = object(v, 'Plan');
   const salaries = object(o.salaries, 'Salaries');
@@ -86,7 +97,8 @@ export function readPlan(v: unknown, l: Limits): PlanVersion {
     };
   });
   const plan: PlanVersion = {
-    from: month(o.from, 'Plan month', l),
+    // A plan may be older than the first month: it stays in force when the start moves later.
+    from: month(o.from, 'Plan month', { ...l, startMonth: '2000-01' }),
     salaries: {
       jinesh: whole(salaries.jinesh, 'Salary', 0, MAX_PAISE),
       keerthi: whole(salaries.keerthi, 'Salary', 0, MAX_PAISE)
@@ -114,6 +126,8 @@ export function readOp(v: unknown, l: Limits): Op {
       return { kind: o.kind, id: readId(o.id) };
     case 'plan.delete':
       return isMonth(o.from) ? { kind: o.kind, from: o.from } : no('Plan month is not valid');
+    case 'start.put':
+      return { kind: o.kind, value: readStart(o.value, l.today) };
     default:
       return no('This kind of change is not known');
   }
@@ -122,11 +136,10 @@ export function readOp(v: unknown, l: Limits): Op {
 /** A whole record, from a backup. */
 export function readState(v: unknown, today: DateKey): FinanceState {
   const o = object(v, 'Record');
-  const startMonth = isMonth(o.startMonth) && o.startMonth <= monthOf(today) ? o.startMonth : no('First month is not valid');
-  const l = { startMonth, today };
+  const start = readStart(o, today);
+  const l = { startMonth: start.startMonth, today };
   const state: FinanceState = {
-    startMonth,
-    startBalance: amounts(o.startBalance, 'Starting balance', -MAX_PAISE, MAX_PAISE),
+    ...start,
     plans: list(o.plans, 'Plans', 1200).map(p => readPlan(p, l)).sort((a, b) => a.from.localeCompare(b.from)),
     expenses: list(o.expenses, 'Expenses', 50_000).map(e => readExpense(e, l)),
     moves: list(o.moves, 'Moves', 10_000).map(m => readMove(m, l))

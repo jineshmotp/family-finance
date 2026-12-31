@@ -1,6 +1,6 @@
 // One household on its own: the built service in Cloudflare's local runtime, an empty database, and a stand-in for
 // Cloudflare Access that signs tokens with its own key. Nothing here is part of the site.
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -19,7 +19,7 @@ export const token = (email, { aud = AUD, iss = TEAM, exp = '5m', key = pair.pri
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 
-export async function startHousehold({ vars = {}, script = 'dist-service/index.js' } = {}) {
+export async function startHousehold({ vars = {}, script = 'dist-service/index.js', oldData } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: [{ type: 'ESModule', path: 'index.js', contents: await readFile(join(root, script), 'utf8') }],
     modulesRoot: root,
@@ -31,8 +31,12 @@ export async function startHousehold({ vars = {}, script = 'dist-service/index.j
       request.url === `${TEAM}/cdn-cgi/access/certs` ? Response.json(jwks) : new Response('Blocked', { status: 599 })
   }));
   const db = await mf.getD1Database('DB');
-  const sql = (await readFile(join(root, 'migrations/0001_start.sql'), 'utf8')).replace(/^--.*$/gm, '');
-  for (const part of sql.split(';')) if (part.trim()) await db.prepare(part).run();
+  for (const file of (await readdir(join(root, 'migrations'))).sort()) {
+    const sql = (await readFile(join(root, 'migrations', file), 'utf8')).replace(/^--.*$/gm, '');
+    for (const part of sql.split(';')) if (part.trim()) await db.prepare(part).run();
+    // A database already in use when the next migration comes.
+    if (file.startsWith('0001')) await oldData?.(db);
+  }
 
   const house = { mode: 'ok', db, requests: 0 };
   const rules = await readFile(join(root, 'dist/_headers'), 'utf8').catch(() => '');

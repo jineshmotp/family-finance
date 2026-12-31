@@ -1,6 +1,6 @@
-import { itemKey, type ChangeReply, type Current, type Mark, type Op, type StateReply } from '../src/lib/api';
-import type { Expense, FinanceState, FundId, Move, PersonId, PlanVersion } from '../src/lib/types';
-import { emptyState } from '../src/lib/validate';
+import { itemKey, START, type ChangeReply, type Current, type Mark, type Op, type StateReply } from '../src/lib/api';
+import type { Expense, FinanceState, FundId, Move, PersonId, PlanVersion, StartingMoney } from '../src/lib/types';
+import { emptyState, Invalid } from '../src/lib/validate';
 
 interface Stamp {
   version: number;
@@ -15,6 +15,14 @@ type PlanRow = Stamp & { from_month: string; body: string };
 const toExpense = (r: ExpenseRow): Expense => ({ id: r.id, amount: r.amount, fund: r.fund, note: r.note, paidBy: r.paid_by, date: r.date });
 const toMove = (r: MoveRow): Move => ({ id: r.id, amount: r.amount, from: r.from_fund, to: r.to_fund, month: r.month });
 const toPlan = (r: PlanRow): PlanVersion => JSON.parse(r.body);
+type StartRow = Stamp & { start_month: string; start_balance: string; start_set: number };
+const START_ROW = `SELECT revision, start_month, start_balance, start_set, start_version AS version, 0 AS deleted,
+  start_by AS changed_by, start_at AS changed_at FROM meta WHERE id = 1`;
+const toStart = (r: StartRow): StartingMoney => ({
+  startMonth: r.start_month,
+  startBalance: JSON.parse(r.start_balance),
+  ...(r.start_set && { startSet: true as const })
+});
 const toMark = (r: Stamp): Mark => ({
   version: r.version,
   by: r.changed_by,
@@ -81,18 +89,17 @@ export async function readMeta(db: D1Database, today: string, person: PersonId):
 export async function readAll(db: D1Database): Promise<Pick<StateReply, 'revision' | 'state' | 'marks'>> {
   // One batch is one transaction, so the four parts belong together.
   const [meta, expenses, moves, plans] = await db.batch([
-    db.prepare('SELECT revision, start_month, start_balance FROM meta WHERE id = 1'),
+    db.prepare(START_ROW),
     db.prepare('SELECT * FROM expenses WHERE deleted = 0 ORDER BY seq'),
     db.prepare('SELECT * FROM moves WHERE deleted = 0 ORDER BY seq'),
     db.prepare('SELECT * FROM plans WHERE deleted = 0 ORDER BY from_month')
   ]);
-  const m = meta.results[0] as { revision: number; start_month: string; start_balance: string };
+  const m = meta.results[0] as StartRow & { revision: number };
   const [e, v, p] = [expenses.results as ExpenseRow[], moves.results as MoveRow[], plans.results as PlanRow[]];
   return {
     revision: m.revision,
     state: {
-      startMonth: m.start_month,
-      startBalance: JSON.parse(m.start_balance),
+      ...toStart(m),
       plans: p.map(toPlan),
       expenses: e.map(toExpense),
       moves: v.map(toMove)
@@ -100,15 +107,47 @@ export async function readAll(db: D1Database): Promise<Pick<StateReply, 'revisio
     marks: Object.fromEntries([
       ...e.map(r => [`expense:${r.id}`, toMark(r)]),
       ...v.map(r => [`move:${r.id}`, toMark(r)]),
-      ...p.map(r => [`plan:${r.from_month}`, toMark(r)])
+      ...p.map(r => [`plan:${r.from_month}`, toMark(r)]),
+      ...(m.version ? [[START, toMark(m)]] : [])
     ])
   };
 }
 
-const TABLES = { expense: ['expenses', 'id'], move: ['moves', 'id'], plan: ['plans', 'from_month'] } as const;
+const TABLES = {
+  expense: ['expenses', 'id', 'version'],
+  move: ['moves', 'id', 'version'],
+  plan: ['plans', 'from_month', 'version'],
+  start: ['meta', 'id', 'start_version']
+} as const;
 type Table = keyof typeof TABLES;
 
+/** Nothing may lie before the first month, where it would not count. Checked in the same transaction as the write. */
+function monthRule(op: Op): { sql: string; month: string; message: string } {
+  switch (op.kind) {
+    case 'expense.put':
+    case 'move.put':
+      return {
+        sql: `?1 >= (SELECT start_month FROM meta WHERE id = 1)`,
+        month: 'date' in op.value ? op.value.date.slice(0, 7) : op.value.month,
+        message: 'It is from before the month this record starts in'
+      };
+    case 'start.put':
+      return {
+        sql: `NOT EXISTS (SELECT 1 FROM expenses WHERE deleted = 0 AND date < ?1 || '-01')
+          AND NOT EXISTS (SELECT 1 FROM moves WHERE deleted = 0 AND month < ?1)`,
+        month: op.value.startMonth,
+        message: 'There are expenses or moves from before that month, and they would stop counting'
+      };
+    default:
+      return { sql: '?1 IS NOT NULL', month: '', message: '' };
+  }
+}
+
 async function readCurrent(db: D1Database, table: Table, key: string): Promise<Current> {
+  if (table === 'start') {
+    const row = await db.prepare(START_ROW).first<StartRow>();
+    return row?.version ? { value: toStart(row), mark: toMark(row) } : null;
+  }
   const [name, column] = TABLES[table];
   const row = await db.prepare(`SELECT * FROM ${name} WHERE ${column} = ?1`).bind(key).first();
   if (!row) return null;
@@ -134,7 +173,8 @@ export async function change(db: D1Database, opId: string, base: number, op: Op,
   const key = itemKey(op);
   const table = key.slice(0, key.indexOf(':')) as Table;
   const id = key.slice(key.indexOf(':') + 1);
-  const [name, column] = TABLES[table];
+  const [name, column, version] = TABLES[table];
+  const rule = monthRule(op);
   const deleted = op.kind.endsWith('.delete');
   const stamp = `version = ${REVISION}, changed_by = excluded.changed_by, changed_at = excluded.changed_at, deleted = 0`;
 
@@ -170,6 +210,13 @@ export async function change(db: D1Database, opId: string, base: number, op: Op,
              ON CONFLICT (from_month) DO UPDATE SET body = excluded.body, ${stamp}`
           )
           .bind(op.value.from, JSON.stringify(op.value), person, at);
+      case 'start.put':
+        return db
+          .prepare(
+            `UPDATE meta SET start_month = ?1, start_balance = ?2, start_set = ?3, start_version = revision, start_by = ?4, start_at = ?5
+             WHERE id = 1`
+          )
+          .bind(op.value.startMonth, JSON.stringify(op.value.startBalance), op.value.startSet ? 1 : 0, person, at);
       default:
         return db
           .prepare(`UPDATE ${name} SET deleted = 1, version = ${REVISION}, changed_by = ?2, changed_at = ?3 WHERE ${column} = ?1`)
@@ -182,10 +229,10 @@ export async function change(db: D1Database, opId: string, base: number, op: Op,
       db
         .prepare(
           `INSERT INTO ops (id, kind, item, person, at, version, guard)
-           VALUES (?1, ?2, ?3, ?4, ?5, ${REVISION} + 1,
-             CASE WHEN COALESCE((SELECT version FROM ${name} WHERE ${column} = ?6), 0) = ?7 THEN 1 END)`
+           VALUES (?2, ?3, ?4, ?5, ?6, ${REVISION} + 1,
+             CASE WHEN COALESCE((SELECT ${version} FROM ${name} WHERE ${column} = ?7), 0) = ?8 AND ${rule.sql} THEN 1 END)`
         )
-        .bind(opId, op.kind, key, person, at, id, base),
+        .bind(rule.month, opId, op.kind, key, person, at, id, base),
       nextRevision(db),
       write(),
       db.prepare('SELECT revision FROM meta WHERE id = 1')
@@ -197,6 +244,7 @@ export async function change(db: D1Database, opId: string, base: number, op: Op,
     if (before) return before;
     const current = await readCurrent(db, table, id);
     if ((current?.mark.version ?? 0) !== base) throw new Conflict(current);
+    if (!(await db.prepare(`SELECT 1 WHERE ${rule.sql}`).bind(rule.month).first())) throw new Invalid(rule.message);
     throw e;
   }
 }
@@ -213,8 +261,11 @@ export async function replaceAll(db: D1Database, opId: string, expected: number,
         )
         .bind(opId, person, at, expected),
       db
-        .prepare('UPDATE meta SET revision = revision + 1, start_month = ?1, start_balance = ?2 WHERE id = 1')
-        .bind(s.startMonth, JSON.stringify(s.startBalance)),
+        .prepare(
+          `UPDATE meta SET revision = revision + 1, start_month = ?1, start_balance = ?2, start_set = ?3,
+             start_version = revision + 1, start_by = ?4, start_at = ?5 WHERE id = 1`
+        )
+        .bind(s.startMonth, JSON.stringify(s.startBalance), s.startSet ? 1 : 0, person, at),
       db.prepare('DELETE FROM expenses'),
       db.prepare('DELETE FROM moves'),
       db.prepare('DELETE FROM plans'),
