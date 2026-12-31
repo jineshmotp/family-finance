@@ -4,6 +4,7 @@ import { dayName } from '../lib/dates';
 import { byDay, total } from '../lib/ledger';
 import { formatRupees } from '../lib/money';
 import { useStore } from '../store';
+import { FundTile } from './Icon';
 import SwipeRow from './reactbits/SwipeRow';
 
 /** Expenses by day. Tap a row to edit it, or swipe it left to delete it. */
@@ -28,17 +29,17 @@ export function ExpenseList({ expenses, onEdit }: { expenses: Expense[]; onEdit:
               key={e.id}
               className="row"
               label={e.note || FUNDS[e.fund].name}
-              height={60}
+              height={68}
               radius={0}
-              rowColor="#FBFDFD"
-              textColor="#0F3D4C"
-              actionColor="#A3261B"
-              drawerColor="#A3261B"
+              rowColor="var(--card)"
+              textColor="var(--ink)"
+              actionColor="#C42B1C"
+              drawerColor="#C42B1C"
               actions={[{ id: 'delete', label: 'Delete' }]}
               onCommit={() => remove(e)}
             >
               <button type="button" className="row-main" onClick={() => onEdit(e)}>
-                <i className={`dot ${e.fund}`} />
+                <FundTile fund={e.fund} />
                 <span className="row-text">
                   <span>{e.note || FUNDS[e.fund].name}</span>
                   <small>

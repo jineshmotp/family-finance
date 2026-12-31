@@ -8,7 +8,7 @@ const browser = await chromium.launch({ channel: 'chrome' });
 let failed = 0;
 
 async function open(size, opts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: size, height: size < 800 ? 812 : 900 }, reducedMotion: 'reduce', timezoneId: 'Asia/Kolkata', ...opts });
+  const ctx = await browser.newContext({ viewport: { width: size, height: size < 800 ? 812 : 900 }, reducedMotion: 'reduce', colorScheme: 'light', timezoneId: 'Asia/Kolkata', ...opts });
   const page = await ctx.newPage();
   page.setDefaultTimeout(5000);
   await page.clock.install({ time: NOW });
@@ -86,6 +86,34 @@ const flows = {
     assert.match(await p.locator('.page-head').innerText(), /in 40 expenses/);
     return p;
   },
+  async 'text is readable in both themes'() {
+    let last;
+    for (const colorScheme of ['light', 'dark']) {
+      const p = await open(375, { colorScheme });
+      for (const h of ['#/', '#/expenses', '#/plan']) {
+        await p.goto(URL + h);
+        await p.waitForTimeout(100);
+        const low = await p.evaluate(() => {
+          const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+          const rgba = v => (c.clearRect(0, 0, 1, 1), (c.fillStyle = v), c.fillRect(0, 0, 1, 1), [...c.getImageData(0, 0, 1, 1).data]);
+          const lum = v => v.slice(0, 3).map(n => ((n /= 255) <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)).reduce((s, n, i) => s + n * [0.2126, 0.7152, 0.0722][i], 0);
+          const bad = [];
+          for (const el of document.querySelectorAll('main *, .strip, .viewer *')) {
+            if (![...el.childNodes].some(n => n.nodeType === 3 && n.data.trim()) || !el.checkVisibility({ visibilityProperty: true })) continue;
+            if (el.closest('.rubber-segment, .swipe-row__toggle, :disabled, script')) continue;
+            let up = el, bg = [0, 0, 0, 0];
+            while (up && bg[3] < 255) (bg = rgba(getComputedStyle(up).backgroundColor)), (up = up.parentElement);
+            const [a, b] = [lum(rgba(getComputedStyle(el).color)), lum(bg)].sort((x, y) => y - x);
+            if ((a + 0.05) / (b + 0.05) < 4.5) bad.push(`${el.className || el.tagName} "${el.textContent.trim().slice(0, 30)}" ${((a + 0.05) / (b + 0.05)).toFixed(2)}`);
+          }
+          return bad;
+        });
+        assert.deepEqual(low, [], `${colorScheme} ${h}`);
+      }
+      last = p;
+    }
+    return last;
+  },
   async 'person switch changes the payer, not the totals'() {
     const p = await open(1440);
     await p.getByRole('radio', { name: 'Keerthi' }).click();
@@ -144,6 +172,8 @@ const flows = {
     assert.equal(await tin(p, 'entertainment'), '₹0 left');
     assert.equal(await tin(p, 'other'), '₹13,960 left');
     assert.equal(await big(p), '₹26,234.50');
+    // It starts below the first screen, so scroll to it as a person would.
+    await p.getByRole('button', { name: 'Move back' }).evaluate(e => e.scrollIntoView({ block: 'center' }));
     await p.getByRole('button', { name: 'Move back' }).click();
     assert.equal(await tin(p, 'other'), '₹15,110 left');
     return p;
@@ -188,17 +218,60 @@ const flows = {
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w} ${h} scrolls sideways`);
       }
       assert.deepEqual(p.problems, []);
+      await p.goto(URL + '#/');
+      // Names and amounts in a tin must not touch, even on the narrowest phone.
+      const touching = await p.evaluate(() =>
+        [...document.querySelectorAll('.tin-text')].filter(t => {
+          const box = q => {
+            const range = document.createRange();
+            range.selectNodeContents(t.querySelector(q));
+            return range.getBoundingClientRect();
+          };
+          const [a, b] = [box('.tin-name'), box('.tin-left')];
+          return a.right > b.left && a.bottom > b.top + 2 && b.bottom > a.top + 2;
+        }).length
+      );
+      assert.equal(touching, 0, `${w}: a fund name touches its amount`);
       last = p;
     }));
     return last;
+  },
+  async 'keyboard: focus is never behind the floating bar'() {
+    const p = await open(375);
+    for (const h of ['#/', '#/expenses', '#/plan']) {
+      await p.goto(URL + h);
+      const hidden = [];
+      for (let i = 0; i < 40; i++) {
+        await p.keyboard.press('Tab');
+        const name = await p.evaluate(() => {
+          const e = document.activeElement;
+          if (e === document.body || e.closest('.nav')) return '';
+          const [r, n] = [e.getBoundingClientRect(), document.querySelector('.nav').getBoundingClientRect()];
+          return r.bottom > n.top && r.top < n.bottom ? `${e.className || e.tagName} ${e.textContent.slice(0, 20)}` : '';
+        });
+        if (name) hidden.push(name);
+      }
+      assert.deepEqual(hidden, [], h);
+    }
+    return p;
+  },
+  async 'theme: follows the device, switches, is remembered'() {
+    const p = await open(375, { colorScheme: 'dark' });
+    const page = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+    assert.equal(await page(), 'rgb(8, 27, 34)');
+    await p.getByRole('button', { name: 'Use light theme' }).click();
+    assert.equal(await page(), 'rgb(237, 241, 240)');
+    await p.reload();
+    assert.equal(await page(), 'rgb(237, 241, 240)');
+    return p;
   },
   async 'motion on: fills land right and typing is never blocked'() {
     const p = await open(1440, { reducedMotion: 'no-preference' });
     await p.locator('.quick .amount input').fill('5');
     assert.equal(await p.locator('.quick .primary').innerText(), 'Add ₹5 to Other expenses');
     await p.waitForTimeout(1500);
-    const y = await p.locator('[data-tin=family] .fill').evaluate(e => new DOMMatrix(getComputedStyle(e).transform).m42 / e.offsetHeight);
-    assert.ok(Math.abs(y - (1 - 12274.5 / 35750)) < 0.01, `fill ${y}`);
+    const y = await p.locator('[data-tin=family] .fill').evaluate(e => new DOMMatrix(getComputedStyle(e).transform).m41 / e.offsetWidth);
+    assert.ok(Math.abs(y - (12274.5 / 35750 - 1)) < 0.01, `fill ${y}`);
     assert.equal(await p.locator('[data-tin=family]').evaluate(e => getComputedStyle(e).transform), 'none');
     return p;
   }

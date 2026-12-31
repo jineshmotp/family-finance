@@ -134,11 +134,13 @@ Sources: [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [Wo
 
 ## 6. Design
 
-**Idea: the tiffin carrier.** One household's money packed into four stacked tins under one handle. The stack is the home screen: each tin is a fund and its fill is what is left. It is the one decorative thing; everything else stays quiet.
+**Idea: the tiffin carrier, in blocks of colour.** One household's money packed into four stacked tins under one handle. The dark lid holds the big total; each tin below is a fund, and the solid part of its colour is what is left. An overspent tin turns striped. Restyled on 31 December 2026 after you asked for a newer look; the sums and functions did not change.
 
-- **Colour means a fund and nothing else.** Emergency blue `#3B66D1`, Entertainment hibiscus `#C2458F`, Family turmeric `#B98200`, Other leaf `#1C8A6B`. Buttons and text are bottle blue `#0F3D4C` on steel `#E3EAEC` and enamel white `#FBFDFD`. The four fund colours pass a colour-blindness check, and every fund is also named in words.
-- **Type:** Anek Latin, from the Indian foundry Ek Type. It has a matching Malayalam family if you want Malayalam later. Fonts are served from the site itself, so no outside company sees a visit.
-- **Motion:** the tins stack once when the site opens; fills move when a number changes. Typing and saving never wait for motion.
+- **Colour means a fund and nothing else.** Emergency blue `#7E9BFF`, Entertainment pink `#FF7DB8`, Family yellow `#FFB81F`, Other green `#3FD09C`, always with dark text. Thin marks on white use deeper versions: `#3B66D1`, `#C2458F`, `#B98200`, `#1C8A6B`. Both sets keep neighbouring funds apart for colour-blind readers. The bright set is lighter than the chart guideline for dark backgrounds, chosen on purpose for the look; every fund also has its name, and most places its icon.
+- **Light and dark:** follows the device until someone uses the sun or moon button; the choice is remembered in that browser.
+- **Shape:** large rounded cards, pill buttons, and a floating see-through bar on the phone.
+- **Type:** Anek Latin, from the Indian foundry Ek Type, now heavier and wider for headings and totals. It has a matching Malayalam family if you want Malayalam later. Fonts are served from the site itself, so no outside company sees a visit.
+- **Motion:** the tins slide out of the lid once when the site opens; fills move when a number changes. Typing and saving never wait for motion.
 
 ### Competitor comparison, before building
 
@@ -164,11 +166,23 @@ Compared the finished screens on 31 December 2026 with the phone and computer ca
 |---|---|
 | Spending over several months (Monarch, YNAB, Honeydue) | Added "Month by month" on Expenses; it follows the fund, person and search filters |
 | Covering an overspent category (YNAB) | "Cover it" on the overspent tin, with "Move back" |
-| A clear picture of what is left (Honeydue's ring, Goodbudget's bars) | Each tin has a level gauge as well as the number |
+| A clear picture of what is left (Honeydue's ring, Goodbudget's bars) | The solid part of each tin's colour shows it, beside the number |
 | Reading bank transactions automatically (Monarch, YNAB) | Left out on purpose; no bank details are needed |
 | Spreadsheet export, receipts, reminders, apps for the phone | Not built. Export is planned for stage 3; the rest only if you want it |
 
 What this site puts first that those pages do not: both salaries on one page, a fund's balance shown before you save an expense, and rupees grouped the Indian way.
+
+### After the restyle
+
+Compared again on 31 December 2026: Copilot Money, Monarch, YNAB and Goodbudget at computer and phone size, Revolut and CRED at computer size only. Public pages, not the paid apps.
+
+| What they do well | What was done |
+|---|---|
+| One big balance first (Revolut, Copilot Money) | The total fills the lid, up to 96 px tall |
+| Confident, saturated colour (YNAB) | Four full-colour tins instead of small colour marks |
+| Rounded floating cards and pill buttons (Copilot Money, Revolut) | Used throughout, with the floating bar on the phone |
+| Dark mood (CRED) | A full dark theme, with a light one beside it |
+| A spending line through the month (Copilot Money) | Not built; "Month by month" compares whole months only |
 
 ## 7. Build stages
 

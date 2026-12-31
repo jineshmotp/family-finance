@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { gsap } from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { FUND_IDS, FUNDS } from '../data/funds';
@@ -18,7 +18,7 @@ export function popFund(fund: FundId) {
   if (reduced()) return;
   requestAnimationFrame(() => {
     const tin = document.querySelector(`[data-tin="${fund}"]`);
-    if (tin) gsap.fromTo(tin, { scaleY: 0.94 }, { scaleY: 1, duration: 0.45, ease: 'back.out(3)', overwrite: true, clearProps: 'transform' });
+    if (tin) gsap.fromTo(tin, { y: 8 }, { y: 0, duration: 0.5, ease: 'back.out(3)', overwrite: true, clearProps: 'transform' });
   });
 }
 
@@ -30,10 +30,12 @@ interface Props {
   lastMonth: MonthKey;
   onMonth: (month: MonthKey) => void;
   onCover?: (fund: FundId) => void;
+  /** The headline, shown in the lid. */
+  children: ReactNode;
 }
 
 /** The four funds as a tiffin carrier. The lid changes the month; each tin is filled to what is left. */
-export function Carrier({ funds, target, month, firstMonth, lastMonth, onMonth, onCover }: Props) {
+export function Carrier({ funds, target, month, firstMonth, lastMonth, onMonth, onCover, children }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const months = useMemo(() => monthRange(firstMonth, lastMonth), [firstMonth, lastMonth]);
   const at = months.indexOf(month);
@@ -45,15 +47,15 @@ export function Carrier({ funds, target, month, firstMonth, lastMonth, onMonth, 
   };
   const levels = FUND_IDS.map(level);
 
-  // The one opening moment: the tins drop onto the stack, once per visit. Numbers are readable throughout.
+  // The one opening moment: the tins slide out of the lid, once per visit. Numbers are readable throughout.
   useGSAP(
     () => {
       if (stacked || reduced()) return;
       gsap.from('.tin', {
-        y: i => -14 - i * 10,
-        duration: 0.5,
-        ease: 'bounce.out',
-        stagger: { each: 0.06, from: 'end' },
+        y: -46,
+        duration: 0.6,
+        ease: 'back.out(1.6)',
+        stagger: 0.05,
         clearProps: 'transform',
         onComplete: () => {
           stacked = true;
@@ -68,9 +70,9 @@ export function Carrier({ funds, target, month, firstMonth, lastMonth, onMonth, 
       const fills = gsap.utils.toArray<HTMLElement>('.fill', root.current);
       fills.forEach((el, i) => {
         // Starts empty the first time, then moves from wherever it is.
-        if (!el.dataset.ready) gsap.set(el, { yPercent: 100 });
+        if (!el.dataset.ready) gsap.set(el, { xPercent: -100 });
         el.dataset.ready = '1';
-        gsap.to(el, { yPercent: 100 - levels[i] * 100, duration: reduced() ? 0 : 0.6, ease: 'power3.out', overwrite: true });
+        gsap.to(el, { xPercent: levels[i] * 100 - 100, duration: reduced() ? 0 : 0.6, ease: 'power3.out', overwrite: true });
       });
     },
     { scope: root, dependencies: levels }
@@ -80,6 +82,7 @@ export function Carrier({ funds, target, month, firstMonth, lastMonth, onMonth, 
     <div className="carrier" ref={root}>
       <div className="handle" aria-hidden="true" />
       <div className="lid">
+       <div className="month">
         <button type="button" className="round" aria-label="Earlier month" disabled={at <= 0} onClick={() => onMonth(months[at - 1])}>
           <Icon name="prev" />
         </button>
@@ -93,6 +96,8 @@ export function Carrier({ funds, target, month, firstMonth, lastMonth, onMonth, 
         >
           <Icon name="next" />
         </button>
+       </div>
+        {children}
       </div>
       <ul className="tins">
         {FUND_IDS.map((id, i) => {
@@ -105,6 +110,7 @@ export function Carrier({ funds, target, month, firstMonth, lastMonth, onMonth, 
                 <div className="fill" />
               </div>
               <a href={`#/expenses?fund=${id}&month=${month}`} className="tin-text">
+                <Icon name={id} />
                 <span className="tin-name">{FUNDS[id].name}</span>
                 <span className="tin-left">
                   {over ? 'Over by ' : ''}

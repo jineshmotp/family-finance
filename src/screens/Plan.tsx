@@ -198,11 +198,12 @@ export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: D
               ]}
               value={form.mode}
               onChange={v => setSplit(convertSplit(plan.split, result.toShare, v === 'amount' ? 'amount' : 'percent'))}
-              trackColor="#CFDADD"
-              thumbColor="#0F3D4C"
-              textColor="#0F3D4C"
-              activeTextColor="#FBFDFD"
+              trackColor="var(--track)"
+              thumbColor="var(--strong)"
+              textColor="var(--ink)"
+              activeTextColor="var(--on-strong)"
               squash={0}
+            radius={22}
             />
           </header>
           <ul className="split">
@@ -321,8 +322,10 @@ export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: D
                     : `At this rate you reach it in ${monthName(goal.doneBy!)}, ${goal.monthsToGo} ${goal.monthsToGo === 1 ? 'month' : 'months'} from now.`
                 }`}
         </p>
+      </aside>
 
-        <div className="save" data-open={dirty || !check.ok || undefined}>
+      {(dirty || !check.ok || result.shortfall > 0) && (
+        <div className="save">
           <div role="status">
             {bad.size > 0 && <p className="error">One of the figures cannot be read. Use numbers only, such as 1250.</p>}
             {bad.size === 0 && !check.ok && (
@@ -343,7 +346,7 @@ export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: D
           )}
           <div className="save-buttons">
             <button type="submit" className="primary" disabled={!canSave}>
-              {dirty ? 'Save plan' : 'Plan is saved'}
+              Save plan
             </button>
             {dirty && (
               <button type="button" className="secondary" onClick={() => setDraft(null)}>
@@ -352,7 +355,7 @@ export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: D
             )}
           </div>
         </div>
-      </aside>
+      )}
     </form>
   );
 }

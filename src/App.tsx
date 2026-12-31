@@ -10,6 +10,7 @@ import { Plan, type Draft } from './screens/Plan';
 import { Dialog } from './components/Dialog';
 import { ExpenseForm } from './components/ExpenseForm';
 import { Icon } from './components/Icon';
+import { useTheme } from './theme';
 import RubberSegment from './components/reactbits/RubberSegment';
 import SwipeToast from './components/reactbits/SwipeToast';
 
@@ -22,6 +23,7 @@ const PAGES: { page: Page; href: string; label: string }[] = [
 export function App() {
   const store = useStore();
   const route = useRoute();
+  const [theme, toggleTheme] = useTheme();
   const [sheet, setSheet] = useState<Expense | 'new' | null>(null);
   // Kept here so an unsaved plan survives a look at another page.
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -82,13 +84,22 @@ export function App() {
             items={PERSON_IDS.map(id => ({ value: id, label: PEOPLE[id] }))}
             value={store.person}
             onChange={v => store.setPerson(PERSON_IDS.find(id => id === v)!)}
-            trackColor="#CFDADD"
-            thumbColor="#0F3D4C"
-            textColor="#0F3D4C"
-            activeTextColor="#FBFDFD"
+            trackColor="var(--track)"
+            thumbColor="var(--strong)"
+            textColor="var(--ink)"
+            activeTextColor="var(--on-strong)"
             size="md"
             squash={0}
+            radius={22}
           />
+          <button
+            type="button"
+            className="round theme"
+            aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}
+            onClick={toggleTheme}
+          >
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+          </button>
         </div>
       </header>
 
@@ -128,9 +139,10 @@ export function App() {
           actionLabel={store.toast.undo ? 'Undo' : ''}
           onAction={store.toast.undo}
           onClose={store.closeToast}
-          background="#0F3D4C"
-          color="#FBFDFD"
-          fuseColor="#7FB4C4"
+          background="var(--strong)"
+          color="var(--on-strong)"
+          fuseColor="#3FD09C"
+          radius={22}
           duration={6000}
           slideMs={220}
           closeButton

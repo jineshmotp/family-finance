@@ -30,39 +30,6 @@ export function Home({ onEdit }: { onEdit: (e: Expense) => void }) {
 
   return (
     <div className="home">
-      <section className="headline" aria-labelledby="left">
-        <h1 id="left">
-          <span className="headline-label">
-            {left < 0 ? 'Overspent by' : now ? `${PEOPLE[person]}, together you have` : `At the end of ${monthOnly(month)} you had`}
-          </span>
-          <Counter
-            className="big"
-            value={Math.abs(left) / 100}
-            locale="en-IN"
-            decimals={left % 100 === 0 ? 0 : 2}
-            prefix="₹"
-            fontSize="clamp(2.9rem, 14vw, 4.6rem)"
-            fontWeight={700}
-            duration={0.45}
-            stagger={0.02}
-            bounce={0}
-            intro={false}
-            motionBlur={false}
-            fade={0.1}
-          />
-        </h1>
-        <p>
-          {left < 0
-            ? 'Next month’s shares will pay this back first.'
-            : now
-              ? `left to spend. ${
-                  days === 1 ? 'Today is the last day of the month.' : `That is ${formatRupees(daily)} a day for ${days} days.`
-                }`
-              : 'left to spend. It carried into the next month.'}{' '}
-          Emergency money is not counted.
-        </p>
-      </section>
-
       <Carrier
         funds={funds}
         target={goal.target}
@@ -71,7 +38,40 @@ export function Home({ onEdit }: { onEdit: (e: Expense) => void }) {
         lastMonth={thisMonth}
         onMonth={m => setPicked(m === thisMonth ? null : m)}
         onCover={now ? setCovering : undefined}
-      />
+      >
+        <section className="headline" aria-labelledby="left">
+          <h1 id="left">
+            <span className="headline-label">
+              {left < 0 ? 'Overspent by' : now ? `${PEOPLE[person]}, together you have` : `At the end of ${monthOnly(month)} you had`}
+            </span>
+            <Counter
+              className="big"
+              value={Math.abs(left) / 100}
+              locale="en-IN"
+              decimals={left % 100 === 0 ? 0 : 2}
+              prefix="₹"
+              fontSize={`min(6rem, calc(100cqi / ${(formatRupees(Math.abs(left)).length * 0.55).toFixed(2)}))`}
+              fontWeight={800}
+              duration={0.45}
+              stagger={0.02}
+              bounce={0}
+              intro={false}
+              motionBlur={false}
+              fade={0.1}
+            />
+          </h1>
+          <p>
+            {left < 0
+              ? 'Next month’s shares will pay this back first.'
+              : now
+                ? `left to spend. ${
+                    days === 1 ? 'Today is the last day of the month.' : `That is ${formatRupees(daily)} a day for ${days} days.`
+                  }`
+                : 'left to spend. It carried into the next month.'}{' '}
+            Emergency money is not counted.
+          </p>
+        </section>
+      </Carrier>
 
       <section className="quick" aria-labelledby="quick">
         <h2 id="quick">Add expense</h2>

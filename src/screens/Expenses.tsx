@@ -5,6 +5,7 @@ import { monthName, monthRange } from '../lib/dates';
 import { filterExpenses, spentByMonth, total } from '../lib/ledger';
 import { formatRupees } from '../lib/money';
 import { useStore } from '../store';
+import { FundTile } from '../components/Icon';
 import { ExpenseList } from '../components/ExpenseList';
 import RubberSegment from '../components/reactbits/RubberSegment';
 
@@ -69,12 +70,13 @@ export function Expenses({ fund: startFund, month: startMonth, onEdit }: Props) 
             items={[{ value: 'all', label: 'Both' }, ...PERSON_IDS.map(id => ({ value: id, label: PEOPLE[id] }))]}
             value={paidBy ?? 'all'}
             onChange={v => setPaidBy(PERSON_IDS.find(id => id === v))}
-            trackColor="#CFDADD"
-            thumbColor="#0F3D4C"
-            textColor="#0F3D4C"
-            activeTextColor="#FBFDFD"
+            trackColor="var(--track)"
+            thumbColor="var(--strong)"
+            textColor="var(--ink)"
+            activeTextColor="var(--on-strong)"
             size="lg"
             squash={0}
+            radius={22}
           />
         </div>
       </div>
@@ -82,7 +84,7 @@ export function Expenses({ fund: startFund, month: startMonth, onEdit }: Props) 
       <div className="chips" role="group" aria-label="Fund">
         {FUND_IDS.map(id => (
           <button key={id} type="button" aria-pressed={fund === id} onClick={() => setFund(fund === id ? undefined : id)}>
-            <i className={`dot ${id}`} />
+            <FundTile fund={id} />
             <span>{FUNDS[id].name}</span>
             <b>{formatRupees(total(anyFund.filter(e => e.fund === id)))}</b>
           </button>

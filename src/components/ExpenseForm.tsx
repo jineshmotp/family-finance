@@ -5,6 +5,7 @@ import { filterExpenses, frequentNotes, fundMonth } from '../lib/ledger';
 import { formatRupees, parseRupees, toInput } from '../lib/money';
 import { useStore } from '../store';
 import { popFund } from './Carrier';
+import { Icon } from './Icon';
 
 interface Props {
   expense?: Expense;
@@ -114,6 +115,7 @@ export function ExpenseForm({ expense, onDone, focusAmount }: Props) {
         {FUND_IDS.map(f => (
           <label key={f} className={f}>
             <input type="radio" name={`${id}f`} value={f} checked={fund === f} onChange={() => setFund(f)} />
+            <Icon name={f} />
             <span className="fund-name">{FUNDS[f].name}</span>
             <span className={after(f) < 0 ? 'fund-left over' : 'fund-left'}>
               {after(f) < 0 ? `Over by ${formatRupees(-after(f))}` : `${formatRupees(after(f))} left`}
