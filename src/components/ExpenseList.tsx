@@ -1,0 +1,56 @@
+import { FUNDS, PEOPLE } from '../data/funds';
+import type { Expense } from '../lib/types';
+import { dayName } from '../lib/dates';
+import { byDay, total } from '../lib/ledger';
+import { formatRupees } from '../lib/money';
+import { useStore } from '../store';
+import SwipeRow from './reactbits/SwipeRow';
+
+/** Expenses by day. Tap a row to edit it, or swipe it left to delete it. */
+export function ExpenseList({ expenses, onEdit }: { expenses: Expense[]; onEdit: (e: Expense) => void }) {
+  const { today, removeExpense, putExpense, say } = useStore();
+
+  const remove = (e: Expense) => {
+    removeExpense(e.id);
+    say(`Deleted ${formatRupees(e.amount)} from ${FUNDS[e.fund].name}`, () => putExpense(e));
+  };
+
+  return (
+    <div className="days">
+      {byDay(expenses).map(({ date, list }) => (
+        <section key={date} aria-label={dayName(date, today)}>
+          <h3>
+            <span>{dayName(date, today)}</span>
+            <span>{formatRupees(total(list))}</span>
+          </h3>
+          {list.map(e => (
+            <SwipeRow
+              key={e.id}
+              className="row"
+              label={e.note || FUNDS[e.fund].name}
+              height={60}
+              radius={0}
+              rowColor="#FBFDFD"
+              textColor="#0F3D4C"
+              actionColor="#A3261B"
+              drawerColor="#A3261B"
+              actions={[{ id: 'delete', label: 'Delete' }]}
+              onCommit={() => remove(e)}
+            >
+              <button type="button" className="row-main" onClick={() => onEdit(e)}>
+                <i className={`dot ${e.fund}`} />
+                <span className="row-text">
+                  <span>{e.note || FUNDS[e.fund].name}</span>
+                  <small>
+                    {FUNDS[e.fund].name}, paid by {PEOPLE[e.paidBy]}
+                  </small>
+                </span>
+                <span className="row-amount">{formatRupees(e.amount)}</span>
+              </button>
+            </SwipeRow>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}

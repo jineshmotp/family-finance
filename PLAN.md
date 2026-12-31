@@ -1,0 +1,191 @@
+# Family finance: plan
+
+A private money website for two people, Jinesh and Keerthi. Both add expenses. Both salaries feed one saving plan with four funds: Emergency, Entertainment, Family and Other expenses.
+
+Written 31 December 2026. Rupees are assumed. Every figure in the UI is an invented sample.
+
+## 1. What each person can do
+
+Both people have the same rights: add, edit and delete any expense, change salaries, fixed costs and the split, and see every total. Each expense records who paid.
+
+**Question for you: should anything be private?** My recommendation is to share everything. A shared total is only useful if it is complete. If you want room for surprises such as gifts, the real version can add a "surprise" switch: the amount still counts, but the other person sees "Surprise" instead of the note until a date you pick.
+
+## 2. Screens
+
+| Screen | What it answers |
+|---|---|
+| Home | How much is left to spend this month, and in which fund? |
+| Add expense | A sheet on the phone; always open beside the funds on a computer |
+| Expenses | What did we spend, on what, and who paid? Filter by month, fund, person or words |
+| Plan | Salaries, fixed costs, the split, and the emergency target |
+
+**Adding an expense on a phone.** Tap Add, type the amount, tap a fund, tap "Add to Family". Date is already today and the payer is already you. Tapping a recent item such as "Groceries" fills in the note and the fund together. Target: under five seconds, four taps plus the amount.
+
+**Fixing a mistake.** Tap an expense to edit it. Delete shows an Undo message for a few seconds.
+
+**Changing the plan.** Edit on the Plan screen, watch the four funds change as you type, then save. Nothing changes until you save.
+
+## 3. How the saving plan works
+
+All money is stored as whole paise, never as decimals, so nothing drifts by rounding.
+
+### Monthly split
+
+```
+Income     = Jinesh's salary + Keerthi's salary
+Fixed      = sum of the fixed costs (rent, loan, bills)
+To share   = Income − Fixed, or 0 if that is negative
+Shortfall  = Fixed − Income, or 0 if that is negative
+```
+
+**By percentage** (starting point 30 / 10 / 40 / 20, all editable):
+
+```
+Fund share = To share × fund % ÷ 100, in whole rupees
+```
+
+Rounding down can leave a few rupees. They go one each to the funds that lost the biggest fraction, so the shares always add up exactly. Any odd paise go to the last fund with a percentage above zero.
+
+**By amount**: type rupees for each fund instead of a percentage.
+
+*Worked example.* 60,000 + 55,000 = 1,15,000. Fixed 35,000. To share 80,000. Emergency 30% = 24,000, Entertainment 10% = 8,000, Family 40% = 32,000, Other 20% = 16,000. Total 80,000.
+
+### If the split does not add up
+
+- **Under 100%**: allowed. The rest is shown as "Not in any fund", so it is never lost from view.
+- **Over 100%**, or amounts above what there is to share: cannot be saved. The screen says by how much, and one button scales it to fit.
+
+### How an expense relates to a fund
+
+**Every expense comes out of exactly one fund.** Fixed costs are taken out before the split, so they are not entered again as expenses. That would count them twice.
+
+- Emergency: hospital, urgent repairs, loss of income
+- Entertainment: eating out, films, trips
+- Family: groceries, medicine, parents, gifts
+- Other expenses: fuel, clothes, household items
+
+### Fund balance
+
+```
+Balance = starting balance
+        + every monthly share so far
+        − every expense from the fund so far
+        + money moved in − money moved out
+```
+
+Leftover money stays in its fund and carries into the next month.
+
+### Special cases
+
+- **Overspent month.** The fund goes below zero and says "Over by ₹…". Next month's share pays that back first. You can also move money from another fund. The site never moves money by itself.
+- **Salary changes.** The new salary counts from the month you change it. Earlier months keep the plan they had. Percentages recalculate; amounts stay as typed.
+- **Typed amounts no longer fit after a salary cut.** The new salary cannot be saved until the amounts fit, or "Scale to fit" is used.
+- **No salary, or fixed costs above income.** All four shares are zero, the shortfall is shown, and balances from earlier months stay usable.
+
+### Emergency target
+
+```
+Essential month = fixed costs marked essential + everyday essentials (one figure you set)
+Target          = essential month × number of months (starts at 6)
+Months to go    = (Target − emergency balance) ÷ monthly emergency share, rounded up
+```
+
+*Worked example.* (35,000 + 20,000) × 6 = 3,30,000. With 1,32,000 saved and 24,000 a month: 1,98,000 ÷ 24,000 = 8.25, so 9 months.
+
+With no monthly share there is no finish date, and the screen says so. When the target is reached the share does not stop by itself; you decide whether to lower it.
+
+This is budgeting arithmetic only. The site does not suggest investments or financial products.
+
+## 4. Data
+
+| Record | Fields |
+|---|---|
+| Person | id, name |
+| Expense | id, amount in paise, fund, note, paid by, date |
+| Plan version | first month it applies, both salaries, fixed costs (name, amount, essential?), split (percent or amount), everyday essentials, target months |
+| Move | id, amount, from fund, to fund, month |
+| Starting balance | one figure per fund, and the first month |
+
+Balances are always calculated from these records, never stored, so an edit cannot leave an old total behind. The real version also records who last changed something and when.
+
+## 5. Sign-in and storage for the real version
+
+A static host such as GitHub Pages only serves files. It has no safe place for private shared data, so the real version needs a sign-in and a database.
+
+| | A. Cloudflare Workers + D1 + Access | B. Supabase | C. Firebase |
+|---|---|---|---|
+| Sign-in | Only your two email addresses get a one-time code. The site does not open for anyone else | Two accounts, public sign-up switched off | Two accounts; switching off public sign-up needs the Identity Platform upgrade |
+| Free allowance | Access: 50 users. D1: 500 MB per database, 5 million reads and 1 lakh writes a day | 500 MB database | 1 GiB, 50,000 reads and 20,000 writes a day |
+| Backup on free | Restore to any minute in the last 7 days | No automatic backup | Backups need billing switched on |
+| Catch | We write a small data service | Free projects are paused after about a week of low use | Backup needs a card on file |
+| Next price up | Workers Paid (30-day restore) | $25 a month | Pay for use |
+| Privacy | Cloudflare holds the data | Supabase holds the data; access rules must be right on every table | Google holds the data; same caution on rules |
+| Upkeep | Low | Low, plus our own backups and keeping it awake | Low to medium |
+
+**Recommendation: A.** It is free at your size, does not go to sleep, includes a 7-day restore, stores no passwords, and checks who you are before any page opens. The trade-off is that whoever controls either email inbox can get in, so both inboxes need two-step sign-in.
+
+In all three, the provider could technically read the data. Bank details are never needed and there is no field for them.
+
+**Extra backup and export:** an "Export" button for a spreadsheet file and a full backup file, plus a monthly reminder to save one.
+
+To confirm at setup: current prices, whether Cloudflare asks for a card on the free plan, and the storage region.
+
+Sources: [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Access one-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), [Cloudflare plans](https://www.cloudflare.com/plans/), [Supabase pricing](https://supabase.com/pricing), [Supabase pausing](https://supabase.com/kb/faqs/platform/free-project-pausing), [Supabase sign-up setting](https://supabase.com/docs/guides/auth/general-configuration), [Firestore quotas](https://firebase.google.com/docs/firestore/quotas), [Identity Platform users](https://cloud.google.com/identity-platform/docs/concepts-manage-users). Checked through search results on 31 December 2026.
+
+## 6. Design
+
+**Idea: the tiffin carrier.** One household's money packed into four stacked tins under one handle. The stack is the home screen: each tin is a fund and its fill is what is left. It is the one decorative thing; everything else stays quiet.
+
+- **Colour means a fund and nothing else.** Emergency blue `#3B66D1`, Entertainment hibiscus `#C2458F`, Family turmeric `#B98200`, Other leaf `#1C8A6B`. Buttons and text are bottle blue `#0F3D4C` on steel `#E3EAEC` and enamel white `#FBFDFD`. The four fund colours pass a colour-blindness check, and every fund is also named in words.
+- **Type:** Anek Latin, from the Indian foundry Ek Type. It has a matching Malayalam family if you want Malayalam later. Fonts are served from the site itself, so no outside company sees a visit.
+- **Motion:** the tins stack once when the site opens; fills move when a number changes. Typing and saving never wait for motion.
+
+### Competitor comparison, before building
+
+Seen on 31 December 2026 at computer and phone size. These are their public pages; the apps themselves need an account.
+
+| | UI | What people can do | Missing or awkward for you |
+|---|---|---|---|
+| Monarch | Large family photo, serif headline, orange accent | Shared dashboard, goals, reports, tag your partner | Built around linked bank accounts; paid |
+| YNAB | Bold navy and violet, big friendly type | Give every rupee a job, targets, reports, up to six people | A method to learn first; paid |
+| Goodbudget | Green and purple, flat drawings; looks dated | Envelopes, shared between phones, typed by hand | Free plan limits envelopes; plain long lists |
+| Honeydue | Red gradient, phone pictures; looks dated | Couple view: mine, yours, joint | Bank-linking first; budgets by month only; adverts |
+| Splitwise | Clean, teal, geometric | Who paid, fast entry, settle up | Tracks debts between people, not a plan |
+
+- **Takes over:** envelopes that carry over (Goodbudget), moving money to cover overspending (YNAB), who paid (Splitwise).
+- **Does better:** adding an expense in seconds, no bank link, no adverts, Indian number grouping, computer and phone equally usable.
+- **Does differently:** both salaries, fixed costs and an emergency target are one short page.
+
+### After building
+
+Compared the finished screens on 31 December 2026 with the phone and computer captures of the same five public pages. The paid apps were not opened, so this covers what those pages show.
+
+| What they did better | What was done |
+|---|---|
+| Spending over several months (Monarch, YNAB, Honeydue) | Added "Month by month" on Expenses; it follows the fund, person and search filters |
+| Covering an overspent category (YNAB) | "Cover it" on the overspent tin, with "Move back" |
+| A clear picture of what is left (Honeydue's ring, Goodbudget's bars) | Each tin has a level gauge as well as the number |
+| Reading bank transactions automatically (Monarch, YNAB) | Left out on purpose; no bank details are needed |
+| Spreadsheet export, receipts, reminders, apps for the phone | Not built. Export is planned for stage 3; the rest only if you want it |
+
+What this site puts first that those pages do not: both salaries on one page, a fund's balance shown before you save an expense, and rupees grouped the Indian way.
+
+## 7. Build stages
+
+1. Plan and UI on sample data, on this Mac only. **This stage.**
+2. You review the design and answer the questions below.
+3. Corrections, plus anything you want added: export, surprise switch, bill reminders, Malayalam.
+4. Accounts and storage, tested with sample data on both phones.
+5. Real figures, entered by the two of you, and a first backup.
+
+Stages 4 and 5 start only when you say so.
+
+## 8. Questions for you
+
+1. Share everything, or allow surprises? *Recommended: share everything.*
+2. Cloudflare, Supabase or Firebase? *Recommended: Cloudflare.*
+3. Are rupees right?
+4. Does a new month start on the 1st, or on salary day? *The UI uses the 1st.*
+5. Do leftovers stay in each fund, or go to Emergency at month end? *Recommended: stay.*
+6. Emergency target: how many months? *The UI starts at 6.*
+7. English only, or Malayalam too?
