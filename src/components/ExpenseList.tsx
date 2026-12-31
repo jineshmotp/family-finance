@@ -9,11 +9,11 @@ import SwipeRow from './reactbits/SwipeRow';
 
 /** Expenses by day. Tap a row to edit it, or swipe it left to delete it. */
 export function ExpenseList({ expenses, onEdit }: { expenses: Expense[]; onEdit: (e: Expense) => void }) {
-  const { today, removeExpense, putExpense, say } = useStore();
+  const { today, removeExpense, putExpense, say, baseOf, isUnsaved } = useStore();
 
   const remove = (e: Expense) => {
-    removeExpense(e.id);
-    say(`Deleted ${formatRupees(e.amount)} from ${FUNDS[e.fund].name}`, () => putExpense(e));
+    const undo = removeExpense(e.id, baseOf(`expense:${e.id}`));
+    say(`Deleted ${formatRupees(e.amount)} from ${FUNDS[e.fund].name}`, () => putExpense(e, undo));
   };
 
   return (
@@ -43,6 +43,7 @@ export function ExpenseList({ expenses, onEdit }: { expenses: Expense[]; onEdit:
                 <span className="row-text">
                   <span>{e.note || FUNDS[e.fund].name}</span>
                   <small>
+                    {isUnsaved(`expense:${e.id}`) && 'Not saved yet. '}
                     {FUNDS[e.fund].name}, paid by {PEOPLE[e.paidBy]}
                   </small>
                 </span>

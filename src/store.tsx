@@ -1,30 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Expense, FinanceState, Move, PersonId, PlanVersion } from './lib/types';
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { Expense, Move, MonthKey, PlanVersion } from './lib/types';
 import { dateKey, monthOf } from './lib/dates';
-import { savePlan } from './lib/plan';
-import { sampleState } from './data/sample';
-
-const KEY = 'family-finance:v1';
-const PERSON_KEY = 'family-finance:preview-person';
-
-function read(today: string): FinanceState {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as FinanceState | null;
-    if (saved?.plans?.length && Array.isArray(saved.expenses) && Array.isArray(saved.moves)) return saved;
-  } catch {
-    // Unreadable or blocked storage: start from the sample.
-  }
-  return sampleState(today);
-}
-
-function write(key: string, value: string): boolean {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { itemKey, type StateReply } from './lib/api';
+import { createSync, type Base, type Snapshot, type Sync } from './sync';
 
 /** Today, kept right if the page stays open past midnight. */
 function useToday() {
@@ -47,75 +25,76 @@ export interface ToastMessage {
   undo?: () => void;
 }
 
-function useStoreValue() {
-  const today = useToday();
-  const [state, setState] = useState(() => read(today));
-  const [person, setPersonState] = useState<PersonId>(() => {
-    try {
-      return localStorage.getItem(PERSON_KEY) === 'keerthi' ? 'keerthi' : 'jinesh';
-    } catch {
-      return 'jinesh';
-    }
-  });
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+const sync: Sync = createSync({
+  fetch: (...args) => fetch(...args),
+  storage: localStorage,
+  now: () => Date.now(),
+  newId: () => crypto.randomUUID(),
+  visible: () => document.visibilityState === 'visible'
+});
 
-  const update = useCallback((change: (s: FinanceState) => FinanceState) => setState(change), []);
-
+/** Loads the shared record and keeps it in step. Null values until it has loaded. */
+export function useSync(): Snapshot & { sync: Sync } {
+  const snap = useSyncExternalStore(sync.subscribe, sync.get);
   useEffect(() => {
-    setSaveFailed(!write(KEY, JSON.stringify(state)));
-  }, [state]);
-
-  // Keep two open tabs in step.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== KEY || !e.newValue) return;
-      setState(current => (JSON.stringify(current) === e.newValue ? current : read(dateKey(new Date()))));
-    };
+    sync.start();
+    const nudge = () => document.visibilityState === 'visible' && sync.nudge();
+    const onStorage = (e: StorageEvent) => sync.storageChanged(e.key);
+    window.addEventListener('online', nudge);
+    document.addEventListener('visibilitychange', nudge);
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('online', nudge);
+      document.removeEventListener('visibilitychange', nudge);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
+  return { ...snap, sync };
+}
+
+function useStoreValue(snap: Snapshot, data: StateReply) {
+  const today = useToday();
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const { pending, reachable, kept } = snap;
+  const state = snap.state!;
 
   return useMemo(() => {
-    const say = (title: string, undo?: () => void) => setToast({ id: Date.now() + Math.random(), title, undo });
-    const removeExpense = (id: string) => update(s => ({ ...s, expenses: s.expenses.filter(e => e.id !== id) }));
-    const removeMove = (id: string) => update(s => ({ ...s, moves: s.moves.filter(m => m.id !== id) }));
-    const putExpense = (expense: Expense) =>
-      update(s => ({
-        ...s,
-        expenses: s.expenses.some(e => e.id === expense.id)
-          ? s.expenses.map(e => (e.id === expense.id ? expense : e))
-          : [...s.expenses, expense]
-      }));
+    const unsaved = new Set(pending.filter(p => p.status === 'waiting').map(p => itemKey(p.op)));
     return {
       state,
       today,
       month: monthOf(today),
-      person,
-      saveFailed,
+      person: data.me,
+      signOut: data.signOut,
+      notice: data.notice,
+      pending,
+      reachable,
+      kept,
       toast,
-      say,
+      say: (title: string, undo?: () => void) => setToast({ id: Date.now() + Math.random(), title, undo }),
       closeToast: () => setToast(null),
-      setPerson: (p: PersonId) => {
-        setPersonState(p);
-        write(PERSON_KEY, p);
-      },
-      putExpense,
-      removeExpense,
-      putMove: (move: Move) => update(s => ({ ...s, moves: [...s.moves.filter(m => m.id !== move.id), move] })),
-      removeMove,
-      putPlan: (plan: PlanVersion) => update(s => ({ ...s, plans: savePlan(s.plans, plan) })),
-      setPlans: (plans: PlanVersion[]) => update(s => ({ ...s, plans })),
-      replace: (next: FinanceState) => setState(next)
+      /** True while a change to this item has not reached the server. */
+      isUnsaved: (key: string) => unsaved.has(key),
+      markOf: sync.markOf,
+      /** The version on screen now. Take it when a form opens, and pass it back when saving. */
+      baseOf: sync.baseOf,
+      // Each of these returns the base for undoing it.
+      putExpense: (value: Expense, base: Base) => sync.change({ kind: 'expense.put', value }, base),
+      removeExpense: (id: string, base: Base) => sync.change({ kind: 'expense.delete', id }, base),
+      putMove: (value: Move, base: Base) => sync.change({ kind: 'move.put', value }, base),
+      removeMove: (id: string, base: Base) => sync.change({ kind: 'move.delete', id }, base),
+      putPlan: (value: PlanVersion, base: Base) => sync.change({ kind: 'plan.put', value }, base),
+      removePlan: (from: MonthKey, base: Base) => sync.change({ kind: 'plan.delete', from }, base),
+      sync
     };
-  }, [state, today, person, saveFailed, toast, update]);
+  }, [state, today, data.me, data.signOut, data.notice, pending, reachable, kept, toast]);
 }
 
 type Store = ReturnType<typeof useStoreValue>;
 const StoreContext = createContext<Store | null>(null);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  return <StoreContext value={useStoreValue()}>{children}</StoreContext>;
+export function StoreProvider({ snap, data, children }: { snap: Snapshot; data: StateReply; children: ReactNode }) {
+  return <StoreContext value={useStoreValue(snap, data)}>{children}</StoreContext>;
 }
 
 export function useStore(): Store {

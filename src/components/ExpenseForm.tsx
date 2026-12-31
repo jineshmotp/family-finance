@@ -6,6 +6,7 @@ import { formatRupees, parseRupees, toInput } from '../lib/money';
 import { useStore } from '../store';
 import { popFund } from './Carrier';
 import { Icon } from './Icon';
+import { when } from './SaveStatus';
 
 interface Props {
   expense?: Expense;
@@ -14,7 +15,7 @@ interface Props {
 }
 
 export function ExpenseForm({ expense, onDone, focusAmount }: Props) {
-  const { state, today, month, person, putExpense, removeExpense, say } = useStore();
+  const { state, today, month, person, putExpense, removeExpense, say, baseOf, markOf } = useStore();
   const id = useId();
   const amountRef = useRef<HTMLInputElement>(null);
   const [amount, setAmount] = useState(expense ? toInput(expense.amount) : '');
@@ -24,6 +25,9 @@ export function ExpenseForm({ expense, onDone, focusAmount }: Props) {
   const [note, setNote] = useState(expense?.note ?? '');
   const [paidBy, setPaidBy] = useState(expense?.paidBy ?? person);
   const [date, setDate] = useState(expense?.date ?? today);
+  // The version this form was opened on. If the other person changes it meanwhile, saving asks instead of overwriting.
+  const [base] = useState(() => (expense ? baseOf(`expense:${expense.id}`) : 0));
+  const mark = expense && markOf(`expense:${expense.id}`);
   const [error, setError] = useState<{ field: 'amount' | 'date'; text: string } | null>(null);
 
   const funds = useMemo(() => fundMonth(state, month), [state, month]);
@@ -47,10 +51,10 @@ export function ExpenseForm({ expense, onDone, focusAmount }: Props) {
       return;
     }
     const next: Expense = { id: expense?.id ?? crypto.randomUUID(), amount: paise, fund, note: note.trim(), paidBy, date };
-    putExpense(next);
+    const undo = putExpense(next, base);
     popFund(fund);
-    if (expense) say(`Saved ${formatRupees(paise)} in ${FUNDS[fund].name}`, () => putExpense(expense));
-    else say(`Added ${formatRupees(paise)} to ${FUNDS[fund].name}`, () => removeExpense(next.id));
+    if (expense) say(`Changed to ${formatRupees(paise)} in ${FUNDS[fund].name}`, () => putExpense(expense, undo));
+    else say(`Added ${formatRupees(paise)} to ${FUNDS[fund].name}`, () => removeExpense(next.id, undo));
     setError(null);
     if (onDone) return onDone();
     setAmount('');
@@ -61,8 +65,8 @@ export function ExpenseForm({ expense, onDone, focusAmount }: Props) {
 
   const remove = () => {
     if (!expense) return;
-    removeExpense(expense.id);
-    say(`Deleted ${formatRupees(expense.amount)} from ${FUNDS[expense.fund].name}`, () => putExpense(expense));
+    const undo = removeExpense(expense.id, base);
+    say(`Deleted ${formatRupees(expense.amount)} from ${FUNDS[expense.fund].name}`, () => putExpense(expense, undo));
     onDone?.();
   };
 
@@ -158,6 +162,11 @@ export function ExpenseForm({ expense, onDone, focusAmount }: Props) {
         </div>
       </div>
 
+      {mark && (
+        <p className="help">
+          Last changed by {PEOPLE[mark.by]}, {when(mark.at, today)}
+        </p>
+      )}
       {error && (
         <p className="error" id={`${id}e`} role="alert">
           {error.text}

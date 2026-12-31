@@ -358,6 +358,104 @@ input[aria-invalid] {
   width: 36px;
   height: 36px;
 }
+.strip[data-alert] {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  padding-bottom: 6px;
+  background: var(--page);
+}
+.strip[data-alert] .save-state {
+  color: var(--bad);
+  font-weight: 640;
+}
+.viewer b {
+  color: var(--ink);
+}
+.ask {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 18px;
+  border: 2px solid var(--bad);
+  border-radius: 28px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.ask-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.loading {
+  padding: 30vh 20px 0;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.gate.gate {
+  max-width: 512px;
+  margin: 0 auto;
+  padding: 12vh 16px 32px;
+}
+.gate .lid {
+  padding-top: 34px;
+}
+.gate h1 {
+  font-size: 2rem;
+  font-weight: 800;
+}
+.gate-body {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin-top: -30px;
+  padding: 26px 20px;
+  border-radius: 30px;
+  background: var(--card);
+}
+.gate-body a.primary {
+  display: grid;
+  place-items: center;
+  margin-top: 6px;
+  text-decoration: none;
+}
+.backup {
+  max-width: 720px;
+}
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+}
+.compare caption {
+  padding-bottom: 8px;
+  text-align: left;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.compare th,
+.compare td {
+  padding: 8px 0 8px 10px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  font-weight: 500;
+}
+.compare thead > tr > * {
+  border-top: 0;
+}
+.compare th[scope='row'] {
+  padding-left: 0;
+  text-align: left;
+}
+.compare [data-changes] td:last-child {
+  font-weight: 760;
+}
+.backup .danger {
+  justify-self: start;
+}
+.sheet .danger {
+  justify-self: auto;
+}
 .viewer {
   display: flex;
   align-items: center;
@@ -1322,4 +1420,20 @@ main {
   *::after {
     scroll-behavior: auto !important;
   }
+}
+
+input[type='file'] {
+  height: auto !important;
+  padding: 10px 12px !important;
+}
+input[type='file']::file-selector-button {
+  min-height: 36px;
+  margin-right: 12px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--track);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 640;
 }

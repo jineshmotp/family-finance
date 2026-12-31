@@ -8,7 +8,7 @@ Written 31 December 2026. Rupees are assumed. Every figure in the UI is an inven
 
 Both people have the same rights: add, edit and delete any expense, change salaries, fixed costs and the split, and see every total. Each expense records who paid.
 
-**Question for you: should anything be private?** My recommendation is to share everything. A shared total is only useful if it is complete. If you want room for surprises such as gifts, the real version can add a "surprise" switch: the amount still counts, but the other person sees "Surprise" instead of the note until a date you pick.
+**Decided:** both see everything. Nothing is private between the two of you.
 
 ## 2. Screens
 
@@ -18,6 +18,7 @@ Both people have the same rights: add, edit and delete any expense, change salar
 | Add expense | A sheet on the phone; always open beside the funds on a computer |
 | Expenses | What did we spend, on what, and who paid? Filter by month, fund, person or words |
 | Plan | Salaries, fixed costs, the split, and the emergency target |
+| Backup | A spreadsheet, a full backup, and putting a backup back. Linked at the bottom of every page |
 
 **Adding an expense on a phone.** Tap Add, type the amount, tap a fund, tap "Add to Family". Date is already today and the payer is already you. Tapping a recent item such as "Groceries" fills in the note and the fund together. Target: under five seconds, four taps plus the amount.
 
@@ -106,31 +107,37 @@ This is budgeting arithmetic only. The site does not suggest investments or fina
 | Move | id, amount, from fund, to fund, month |
 | Starting balance | one figure per fund, and the first month |
 
-Balances are always calculated from these records, never stored, so an edit cannot leave an old total behind. The real version also records who last changed something and when.
+Balances are always calculated from these records, never stored, so an edit cannot leave an old total behind. Every record also holds who last changed it, when, and a version number. The tables are in `migrations/`.
 
-## 5. Sign-in and storage for the real version
+## 5. Sign-in and storage
 
-A static host such as GitHub Pages only serves files. It has no safe place for private shared data, so the real version needs a sign-in and a database.
+**Decided:** Cloudflare Workers (the data service), D1 (the database) and Access (sign-in by a code sent to your email). Built and tested on this Mac only. Nothing is online and no account exists.
 
-| | A. Cloudflare Workers + D1 + Access | B. Supabase | C. Firebase |
-|---|---|---|---|
-| Sign-in | Only your two email addresses get a one-time code. The site does not open for anyone else | Two accounts, public sign-up switched off | Two accounts; switching off public sign-up needs the Identity Platform upgrade |
-| Free allowance | Access: 50 users. D1: 500 MB per database, 5 million reads and 1 lakh writes a day | 500 MB database | 1 GiB, 50,000 reads and 20,000 writes a day |
-| Backup on free | Restore to any minute in the last 7 days | No automatic backup | Backups need billing switched on |
-| Catch | We write a small data service | Free projects are paused after about a week of low use | Backup needs a card on file |
-| Next price up | Workers Paid (30-day restore) | $25 a month | Pay for use |
-| Privacy | Cloudflare holds the data | Supabase holds the data; access rules must be right on every table | Google holds the data; same caution on rules |
-| Upkeep | Low | Low, plus our own backups and keeping it awake | Low to medium |
+**Who gets in.** Cloudflare Access lets only your two emails through. The service then checks the Access token itself on every data request: signature, issuer, audience, expiry and email. Anything missing or wrong is refused, and if the settings are incomplete it is closed to everyone. The emails are settings in Cloudflare, never in the code. Whoever controls either inbox can get in, so both inboxes need two-step sign-in.
 
-**Recommendation: A.** It is free at your size, does not go to sleep, includes a 7-day restore, stores no passwords, and checks who you are before any page opens. The trade-off is that whoever controls either email inbox can get in, so both inboxes need two-step sign-in.
+**Test sign-in.** On this Mac, two made-up users stand in for you. It is a separate file that the real build does not contain, and it answers only on this Mac's own address.
 
-In all three, the provider could technically read the data. Bank details are never needed and there is no field for them.
+**Two people at once.**
 
-**Extra backup and export:** an "Export" button for a spreadsheet file and a full backup file, plus a monthly reminder to save one.
+| Situation | What happens |
+|---|---|
+| One of you adds or changes something | It shows for the other within about 5 seconds, while their page is open |
+| Both change the same thing | The second is not saved. Both versions are shown and that person picks |
+| No connection | Changes stay on the device, marked "not saved yet", and go in by themselves later, even if the page was closed |
+| An answer gets lost on the way | It is sent again with the same id, and the service counts it once |
+| Sign-in runs out | It says so, and keeps what is waiting |
 
-To confirm at setup: current prices, whether Cloudflare asks for a card on the free plan, and the storage region.
+The line at the top always says whether everything is saved. The page itself needs a connection to open; figures are not stored on the device, only changes that are still waiting.
 
-Sources: [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Access one-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), [Cloudflare plans](https://www.cloudflare.com/plans/), [Supabase pricing](https://supabase.com/pricing), [Supabase pausing](https://supabase.com/kb/faqs/platform/free-project-pausing), [Supabase sign-up setting](https://supabase.com/docs/guides/auth/general-configuration), [Firestore quotas](https://firebase.google.com/docs/firestore/quotas), [Identity Platform users](https://cloud.google.com/identity-platform/docs/concepts-manage-users). Checked through search results on 31 December 2026.
+**Backup.** A spreadsheet of all expenses, and a full backup that can be put back after a preview and a confirmation. It is refused if anyone changed something after the preview.
+
+### Facts from Cloudflare's pages, read on 31 December 2026
+
+- **Price:** the free plans are enough. Workers: [100,000 requests a day](https://developers.cloudflare.com/workers/platform/pricing/). D1: [5 million rows read and 100,000 written a day](https://developers.cloudflare.com/d1/platform/pricing/), [500 MB per database](https://developers.cloudflare.com/d1/platform/limits/). Access: [$0, up to 50 users](https://www.cloudflare.com/plans/zero-trust-services/).
+- **Payment details:** [needed when Zero Trust is set up, even on the free plan; you are not charged](https://developers.cloudflare.com/cloudflare-one/setup/).
+- **Where the data is kept:** you can ask for [Asia-Pacific, but not India, and it is a preference, not a promise](https://developers.cloudflare.com/d1/configuration/data-location/). A guaranteed region exists only for the EU, the US and FedRAMP. It is chosen when the database is created.
+- **Undo:** the database can go back to [any minute in the last 7 days](https://developers.cloudflare.com/d1/reference/time-travel/) on the free plan.
+- **Privacy:** Cloudflare could technically read the data. There is no field for bank details, and none are needed.
 
 ## 6. Design
 
@@ -184,22 +191,38 @@ Compared again on 31 December 2026: Copilot Money, Monarch, YNAB and Goodbudget 
 | Dark mood (CRED) | A full dark theme, with a light one beside it |
 | A spending line through the month (Copilot Money) | Not built; "Month by month" compares whole months only |
 
+### New screens, compared again
+
+Export and backup, compared on 31 December 2026 from help pages, not inside the paid apps.
+
+| | What they offer | Here |
+|---|---|---|
+| [YNAB](https://support.ynab.com/en_us/how-to-export-plan-data-Sy_CouWA9) | Plan and transactions as CSV; leaves out targets and category notes | A spreadsheet, and a full backup with everything |
+| [Goodbudget](https://goodbudget.com/?p=5218) | Transactions as CSV | The same, plus who last changed each one |
+| Both | No page found for putting a full backup back with a preview | Preview side by side, then confirm |
+
+The sign-in and "no connection" screens are the tiffin carrier with its lid closed. They have no animation, because someone who sees them wants to get past them.
+
 ## 7. Build stages
 
-1. Plan and UI on sample data, on this Mac only. **This stage.**
-2. You review the design and answer the questions below.
-3. Corrections, plus anything you want added: export, surprise switch, bill reminders, Malayalam.
-4. Accounts and storage, tested with sample data on both phones.
+1. Plan and UI on sample data. **Done.**
+2. Design approved. **Done.**
+3. Shared, signed-in version on this Mac, with sample figures. **Done.**
+4. Accounts and going online, tested with sample figures on both phones. Waits for your word.
 5. Real figures, entered by the two of you, and a first backup.
 
-Stages 4 and 5 start only when you say so.
+## 8. Decisions
 
-## 8. Questions for you
+Settled on 31 December 2026:
 
-1. Share everything, or allow surprises? *Recommended: share everything.*
-2. Cloudflare, Supabase or Firebase? *Recommended: Cloudflare.*
-3. Are rupees right?
-4. Does a new month start on the 1st, or on salary day? *The UI uses the 1st.*
-5. Do leftovers stay in each fund, or go to Emergency at month end? *Recommended: stay.*
-6. Emergency target: how many months? *The UI starts at 6.*
-7. English only, or Malayalam too?
+| Question | Answer |
+|---|---|
+| Private entries? | No, both see everything |
+| Where the data lives | Cloudflare |
+| Currency | Rupees |
+| Month starts | On the 1st |
+| Leftovers | Stay in the fund |
+| Emergency target | 6 months |
+| Language | English |
+
+Still open: a new household starts empty, and there is no screen yet for money already in a fund on day one, such as existing emergency savings. It is needed before real figures go in.

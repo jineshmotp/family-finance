@@ -1,0 +1,15 @@
+{
+  // The real service. TEAM_DOMAIN, POLICY_AUD and MEMBERS are set as secrets in Cloudflare, never here.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "family-finance",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-30",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "assets": { "directory": "dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  // The id is a placeholder until the database is created.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "family-finance", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ]
+}

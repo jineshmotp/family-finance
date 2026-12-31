@@ -1,31 +1,57 @@
-// Run against a built copy: npm run check
-// Clicks through the real page and compares every total with sums done by hand. Four flows run at a time.
+// Run with: npm run check
+// Clicks through the built site as the two test people. Every flow has its own household and database.
+// Totals are compared with sums done by hand. Four flows run at a time.
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
-const URL = process.env.SITE ?? 'http://127.0.0.1:5235/';
+import { readFile } from 'node:fs/promises';
+import { startHousehold } from './household.mjs';
+import { sampleFor } from './sample.mjs';
 const NOW = new Date('2026-12-31T12:00:00');
+const sample = await sampleFor('2026-12-31');
 const browser = await chromium.launch({ channel: 'chrome' });
 let failed = 0;
 
-async function open(size, opts = {}) {
+/** A separate browser for each call, signed in as one of the two people. */
+const opener = house => async (size, { who = 'jinesh', loads = true, networkErrors = false, ...opts } = {}) => {
   const ctx = await browser.newContext({ viewport: { width: size, height: size < 800 ? 812 : 900 }, reducedMotion: 'reduce', colorScheme: 'light', timezoneId: 'Asia/Kolkata', ...opts });
+  if (who) await ctx.addCookies([{ name: 'who', value: who, url: house.url }]);
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   await page.clock.install({ time: NOW });
+  page.site = house.url;
   page.problems = [];
-  page.on('console', m => ['error', 'warning'].includes(m.type()) && page.problems.push(m.text()));
+  const expected = m => networkErrors && /Failed to load resource/.test(m);
+  page.on('console', m => ['error', 'warning'].includes(m.type()) && !expected(m.text()) && page.problems.push(m.text()));
   page.on('pageerror', e => page.problems.push(String(e)));
-  await page.goto(URL);
+  await page.goto(house.url);
+  if (loads) await page.locator('.shell').waitFor();
   return page;
-}
+};
+const status = page => page.locator('.save-state');
+const isStatus = (page, text) => status(page).filter({ hasText: text }).waitFor();
+const saved = page => isStatus(page, 'All changes saved.');
+const add = async (page, amount, note) => {
+  await page.locator('.nav-add').click();
+  await page.locator('.sheet .amount input').fill(amount);
+  await page.locator('.sheet input[maxlength="80"]').fill(note);
+  await page.locator('.sheet .fund-pick .family').click();
+  await page.locator('.sheet .primary').click();
+};
+const row = (page, text) => page.locator('.row', { hasText: text });
+/** Changes an amount through the edit sheet. */
+const edit = async (page, text, amount, { save = true } = {}) => {
+  await row(page, text).locator('.row-main').click();
+  await page.locator('.sheet .amount input').fill(amount);
+  if (save) await page.locator('.sheet .primary').click();
+};
 const tin = (page, id) => page.locator(`[data-tin=${id}] .tin-left`).innerText();
 const big = page => page.locator('.big .counter__sr').innerText();
 const toast = page => page.locator('.swipe-toast__title').innerText();
-const plan = async page => { await page.goto(URL + '#/plan'); await page.locator('.plan').waitFor(); };
+const plan = async page => { await page.goto(page.site + '#/plan'); await page.locator('.plan').waitFor(); };
 const share = (page, name) => page.locator('.plan-out dl > div', { hasText: name }).locator('dd').innerText();
 
 const flows = {
-  async 'phone: add, undo, edit, delete, reload'() {
+  async 'phone: add, undo, edit, delete, reload'(open, house) {
     const p = await open(375);
     assert.equal(await big(p), '₹26,234.50');
     await p.locator('.nav-add').click();
@@ -37,7 +63,7 @@ const flows = {
     assert.equal(await big(p), '₹25,983.75');
     await p.getByRole('button', { name: 'Undo' }).click();
     assert.equal(await big(p), '₹26,234.50');
-    await p.goto(URL + '#/expenses');
+    await p.goto(p.site + '#/expenses');
     await p.locator('.row-main', { hasText: 'Milk and bread' }).click();
     assert.equal(await p.locator('.sheet .amount input').inputValue(), '420');
     await p.locator('.sheet .amount input').fill('1,420');
@@ -45,18 +71,18 @@ const flows = {
     await p.getByRole('button', { name: 'Save changes' }).click();
     assert.match(await p.locator('.page-head').innerText(), /₹41,415.50 in 14 expenses/);
     await p.reload();
-    await p.goto(URL + '#/');
+    await p.goto(p.site + '#/');
     assert.equal(await tin(p, 'family'), '₹12,694.50 left'); // +420
     assert.equal(await tin(p, 'other'), '₹13,690 left'); // 15,110 − 1,420
-    await p.goto(URL + '#/expenses');
+    await p.goto(p.site + '#/expenses');
     await p.locator('.row-main', { hasText: 'Milk and bread' }).click();
     await p.locator('.sheet .danger').click();
     assert.match(await p.locator('.page-head').innerText(), /₹39,995.50 in 13 expenses/);
     return p;
   },
-  async 'phone: swipe a row, then tap Delete'() {
+  async 'phone: swipe a row, then tap Delete'(open, house) {
     const p = await open(375, { hasTouch: true });
-    await p.goto(URL + '#/expenses');
+    await p.goto(p.site + '#/expenses');
     const box = await p.locator('.row').first().boundingBox();
     await p.mouse.move(box.x + 320, box.y + 30);
     await p.mouse.down();
@@ -71,9 +97,9 @@ const flows = {
     assert.match(await p.locator('.page-head').innerText(), /₹40,415.50 in 14/);
     return p;
   },
-  async 'filters add up'() {
+  async 'filters add up'(open, house) {
     const p = await open(768);
-    await p.goto(URL + '#/expenses?fund=entertainment&month=2026-12');
+    await p.goto(p.site + '#/expenses?fund=entertainment&month=2026-12');
     assert.match(await p.locator('.page-head').innerText(), /₹9,450 in 3/);
     await p.getByRole('radio', { name: 'Keerthi' }).last().click();
     assert.match(await p.locator('.page-head').innerText(), /₹5,600 in 1/);
@@ -86,12 +112,12 @@ const flows = {
     assert.match(await p.locator('.page-head').innerText(), /in 40 expenses/);
     return p;
   },
-  async 'text is readable in both themes'() {
+  async 'text is readable in both themes'(open, house) {
     let last;
     for (const colorScheme of ['light', 'dark']) {
       const p = await open(375, { colorScheme });
-      for (const h of ['#/', '#/expenses', '#/plan']) {
-        await p.goto(URL + h);
+      for (const h of ['#/', '#/expenses', '#/plan', '#/backup']) {
+        await p.goto(p.site + h);
         await p.waitForTimeout(100);
         const low = await p.evaluate(() => {
           const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -114,9 +140,10 @@ const flows = {
     }
     return last;
   },
-  async 'person switch changes the payer, not the totals'() {
-    const p = await open(1440);
-    await p.getByRole('radio', { name: 'Keerthi' }).click();
+  async 'the signed-in person is the payer; totals are shared'(open) {
+    const p = await open(1440, { who: 'keerthi' });
+    assert.match(await p.locator('.viewer').innerText(), /Signed in as Keerthi/);
+    assert.equal(await p.getByText('Preview as').count(), 0);
     assert.equal(await p.locator('.quick select').inputValue(), 'keerthi');
     assert.equal(await big(p), '₹26,234.50');
     await p.locator('.quick .amount input').fill('100');
@@ -124,7 +151,236 @@ const flows = {
     assert.match(await p.locator('.paid').innerText(), /Keerthi paid ₹22,305.50/);
     return p;
   },
-  async 'salary and split change every total'() {
+  async 'two people: each sees the other’s changes without reloading'(open, house) {
+    const [a, b] = await Promise.all([open(375), open(1440, { who: 'keerthi' })]);
+    await add(a, '250', 'Bus tickets');
+    await row(b, 'Bus tickets').waitFor({ timeout: 8000 });
+    assert.equal(await tin(b, 'family'), '₹12,024.50 left');
+    await b.goto(b.site + '#/plan');
+    await b.locator('#s-keerthi').fill('65000');
+    await b.getByRole('button', { name: 'Save plan' }).click();
+    await a.locator('[data-tin=family] .tin-left', { hasText: '₹16,024.50' }).waitFor({ timeout: 8000 }); // + 4,000
+    await b.goto(b.site + '#/expenses');
+    await row(b, 'Bus tickets').locator('.row-main').click();
+    assert.match(await b.locator('.sheet .help').innerText(), /Last changed by Jinesh, today at/);
+    await b.locator('.sheet .danger').click();
+    await row(a, 'Bus tickets').waitFor({ state: 'detached', timeout: 8000 });
+    assert.equal(await tin(a, 'family'), '₹16,274.50 left');
+    assert.deepEqual(a.problems, []);
+    return b;
+  },
+  async 'conflict: both edit the same expense, and the person decides'(open) {
+    const opts = { networkErrors: true };
+    const [a, b] = await Promise.all([open(375, opts), open(375, { who: 'keerthi', ...opts })]);
+    // Both open the form on the same version; it stays open while the other saves.
+    await edit(b, 'Milk and bread', '700', { save: false });
+    await edit(a, 'Milk and bread', '500');
+    await saved(a);
+    await b.waitForTimeout(5000); // long enough for the page behind the form to have refreshed
+    await b.locator('.sheet .primary').click();
+    await b.locator('.ask').waitFor();
+    assert.match(await b.locator('.ask').innerText(), /Saved now: ₹500.*\(Jinesh, today at[\s\S]*Yours, not saved: ₹700/);
+    assert.match(await status(b).innerText(), /1 change not saved/);
+    assert.equal(await b.locator('.swipe-toast__title').count(), 0);
+    await b.getByRole('button', { name: 'Show it' }).click();
+    assert.ok(await b.locator('.ask').evaluate(e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().bottom <= innerHeight));
+    await row(b, '₹500').waitFor(); // the page shows what is really saved
+    await b.reload();
+    await b.locator('.ask').waitFor(); // still there after a reload
+    await b.getByRole('button', { name: 'Use mine' }).click();
+    await saved(b);
+    await row(a, '₹700').waitFor({ timeout: 8000 });
+    // The other choice, against a deletion.
+    await edit(a, 'Milk and bread', '800', { save: false });
+    await row(b, 'Milk and bread').locator('.row-main').click();
+    await b.locator('.sheet .danger').click();
+    await saved(b);
+    await a.locator('.sheet .primary').click();
+    await a.locator('.ask', { hasText: 'deleted (Keerthi' }).waitFor();
+    await a.getByRole('button', { name: 'Keep what is saved' }).click();
+    await saved(a);
+    assert.equal(await row(a, 'Milk and bread').count(), 0);
+    assert.equal(await tin(a, 'family'), '₹12,694.50 left'); // 12,274.50 + 420
+    assert.deepEqual(a.problems, []);
+    return b;
+  },
+  async 'conflict: a plan being edited is never overwritten silently'(open) {
+    const opts = { networkErrors: true };
+    const [a, b] = await Promise.all([open(1440, opts), open(1440, { who: 'keerthi', ...opts })]);
+    // The first save this month makes a December plan; both start from the same one.
+    await plan(a);
+    await plan(b);
+    await b.locator('#g-months').fill('9');
+    await a.locator('#s-jinesh').fill('70000');
+    await a.getByRole('button', { name: 'Save plan' }).click();
+    await saved(a);
+    await b.waitForTimeout(5000);
+    assert.equal(await b.locator('#g-months').inputValue(), '9'); // typing is not disturbed
+    await b.getByRole('button', { name: 'Save plan' }).click();
+    await b.locator('.ask', { hasText: 'The saving plan for December 2026 was changed in two places' }).waitFor();
+    assert.match(await b.locator('.ask').innerText(), /₹70,000 and ₹55,000[\s\S]*₹60,000 and ₹55,000/);
+    await b.getByRole('button', { name: 'Keep what is saved' }).click();
+    await saved(b);
+    assert.equal(await b.locator('#s-jinesh').inputValue(), '70000');
+    return b;
+  },
+  async 'offline: add, edit, delete, close the page, come back'(open, house) {
+    const p = await open(375, { networkErrors: true });
+    const other = await open(1440, { who: 'keerthi' });
+    const ctx = p.context();
+    await ctx.setOffline(true);
+    await add(p, '100', 'Offline tea');
+    await add(p, '200', 'Offline auto');
+    await isStatus(p, '2 changes not saved yet, kept on this device');
+    assert.match(await row(p, 'Offline tea').innerText(), /Not saved yet\. Family/);
+    await edit(p, 'Offline tea', '150');
+    await edit(p, 'Milk and bread', '400');
+    await row(p, 'Offline auto').locator('.row-main').click();
+    await p.locator('.sheet .danger').click();
+    await isStatus(p, '5 changes not saved yet');
+    assert.equal(await tin(p, 'family'), '₹12,144.50 left'); // 12,274.50 − 150 + 20
+    assert.equal(await row(other, 'Offline tea').count(), 0);
+    // The page is closed while offline. A new one in the same browser sends what was left.
+    await p.close();
+    await ctx.setOffline(false);
+    const q = await ctx.newPage();
+    q.problems = [];
+    q.site = p.site;
+    await q.clock.install({ time: NOW });
+    await q.goto(p.site);
+    await saved(q);
+    assert.equal(await tin(q, 'family'), '₹12,144.50 left');
+    // The five changes arrive one by one, so wait for the last.
+    await other.locator('[data-tin=family] .tin-left', { hasText: '₹12,144.50' }).waitFor({ timeout: 8000 });
+    assert.equal(await row(other, 'Offline tea').count(), 1);
+    assert.equal(await row(other, 'Offline auto').count(), 0);
+    const { body } = await house.api('/api/state');
+    assert.equal(body.state.expenses.length, 41); // 40 + tea; the auto was added and deleted
+    assert.equal(body.state.expenses.filter(e => e.note === 'Offline tea').length, 1);
+    return other;
+  },
+  async 'a lost answer does not add it twice'(open, house) {
+    const p = await open(375, { networkErrors: true });
+    house.mode = 'lose-answers';
+    await add(p, '100', 'Only once');
+    await isStatus(p, '1 change not saved yet');
+    await p.waitForTimeout(3000); // tries again, and loses the answer again
+    assert.equal(await tin(p, 'family'), '₹12,174.50 left');
+    house.mode = 'ok';
+    await saved(p);
+    assert.equal(await tin(p, 'family'), '₹12,174.50 left');
+    const { body } = await house.api('/api/state');
+    assert.equal(body.state.expenses.filter(e => e.note === 'Only once').length, 1);
+    return p;
+  },
+  async 'the server is down, then back'(open, house) {
+    const p = await open(375, { networkErrors: true });
+    house.mode = 'down';
+    await add(p, '100', 'Wait for me');
+    await isStatus(p, 'No connection. 1 change not saved yet');
+    const fresh = await open(375, { networkErrors: true, loads: false });
+    await fresh.getByRole('heading', { name: 'No connection' }).waitFor();
+    await fresh.getByRole('button', { name: 'Try now' }).click();
+    await fresh.getByRole('heading', { name: 'No connection' }).waitFor();
+    house.mode = 'ok'; // both pages recover by themselves
+    await p.locator('.save-state', { hasText: 'All changes saved.' }).waitFor({ timeout: 20000 });
+    await row(fresh, 'Wait for me').waitFor({ timeout: 20000 });
+    return p;
+  },
+  async 'sign-in runs out: said clearly, and nothing is lost'(open, house) {
+    const p = await open(375, { networkErrors: true });
+    house.mode = 'expired';
+    await add(p, '100', 'Late one');
+    await p.locator('.alert', { hasText: 'You are signed out' }).waitFor();
+    assert.match(await p.locator('.alert').innerText(), /stay on this device/);
+    house.mode = 'ok';
+    await p.getByRole('link', { name: 'Sign in again' }).click();
+    await saved(p);
+    await row(p, 'Late one').waitFor();
+    return p;
+  },
+  async 'one person’s waiting changes never go in as the other'(open, house) {
+    const p = await open(375, { networkErrors: true });
+    house.mode = 'down';
+    await add(p, '100', 'Mine');
+    await isStatus(p, '1 change not saved yet');
+    await p.context().addCookies([{ name: 'who', value: 'keerthi', url: p.site }]);
+    house.mode = 'ok';
+    await p.locator('.alert', { hasText: 'You are signed out' }).waitFor({ timeout: 20000 });
+    await p.reload();
+    await saved(p);
+    assert.equal((await house.api('/api/state')).body.state.expenses.length, 40);
+    await p.context().addCookies([{ name: 'who', value: 'jinesh', url: p.site }]);
+    await p.reload();
+    await row(p, 'Mine').waitFor();
+    await saved(p);
+    const { body } = await house.api('/api/state');
+    const mine = body.state.expenses.find(e => e.note === 'Mine');
+    assert.equal(body.marks[`expense:${mine.id}`].by, 'jinesh');
+    return p;
+  },
+  async 'sign-in screens: nobody, a third person'(open) {
+    const [none, third] = await Promise.all([
+      open(375, { who: null, loads: false, networkErrors: true }), open(1440, { who: 'three@example.test', loads: false, networkErrors: true })
+    ]);
+    await none.getByRole('heading', { name: 'Please sign in' }).waitFor();
+    await third.getByRole('heading', { name: 'This email cannot open it' }).waitFor();
+    for (const p of [none, third]) {
+      assert.doesNotMatch(await p.locator('body').innerText(), /₹|Jinesh|Keerthi/);
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    assert.equal(await third.getByRole('link').getAttribute('href'), '/cdn-cgi/access/logout');
+    assert.deepEqual(none.problems, []);
+    return third;
+  },
+  async 'export, change things, restore: identical totals for both'(open) {
+    const [p, other] = await Promise.all([open(375), open(1440, { who: 'keerthi' })]);
+    const totals = async page => {
+      await page.goto(page.site + '#/');
+      return Promise.all([big(page), ...['emergency', 'entertainment', 'family', 'other'].map(id => tin(page, id))]);
+    };
+    const before = await totals(p);
+    await p.goto(p.site + '#/backup');
+    const get = async name => (await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name, exact: true }).click()]))[0];
+    const backup = await get('Full backup');
+    const sheet = await get('Spreadsheet');
+    assert.match(backup.suggestedFilename(), /^family-finance-backup-2026-12-31\.json$/);
+    const rows = (await readFile(await sheet.path(), 'utf8')).trim().split('\r\n');
+    assert.equal(rows.length, 41);
+    assert.match(rows[1], /^2026-12-31,420\.00,"Family","Milk and bread","Keerthi"/);
+    await p.goto(p.site + '#/');
+    await add(p, '5000', 'Mistake');
+    await plan(p);
+    await p.locator('#s-jinesh').fill('0');
+    await p.locator('#s-keerthi').fill('90000');
+    await p.getByRole('button', { name: 'Save plan' }).click();
+    await saved(p);
+    assert.notDeepEqual(await totals(p), before);
+    await p.goto(p.site + '#/backup');
+    await p.locator('#b-file').setInputFiles({ name: 'photo.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
+    await p.locator('.alert', { hasText: 'not a backup' }).waitFor();
+    await p.locator('#b-file').setInputFiles(await backup.path());
+    const compare = await p.locator('.compare').innerText();
+    assert.match(compare, /Expenses\s+41\s+40/);
+    assert.match(compare, /Left to spend\s+\S+\s+₹26,234\.50/);
+    await p.getByRole('button', { name: 'Replace with this backup' }).click();
+    await p.getByRole('button', { name: 'Cancel' }).click();
+    assert.notDeepEqual(await totals(p), before); // cancelled: nothing replaced
+    await p.goto(p.site + '#/backup');
+    await p.locator('#b-file').setInputFiles(await backup.path());
+    await p.getByRole('button', { name: 'Replace with this backup' }).click();
+    await p.getByRole('button', { name: 'Replace everything' }).click();
+    await p.locator('.swipe-toast__title', { hasText: 'The backup is back in place' }).waitFor();
+    await saved(p);
+    await p.goto(p.site + '#/expenses');
+    await row(p, 'Mistake').waitFor({ state: 'detached' });
+    assert.deepEqual(await totals(p), before);
+    await row(other, 'Mistake').waitFor({ state: 'detached', timeout: 8000 });
+    assert.deepEqual(await totals(other), before);
+    assert.deepEqual(other.problems, []);
+    return p;
+  },
+  async 'salary and split change every total'(open, house) {
     const p = await open(1440);
     await plan(p);
     await p.locator('#s-jinesh').fill('70000');
@@ -135,7 +391,7 @@ const flows = {
     assert.equal(await p.locator('.plan .primary').isDisabled(), true);
     await p.locator('#v-other').fill('10');
     await p.getByRole('button', { name: 'Save plan' }).click();
-    await p.goto(URL + '#/');
+    await p.goto(p.site + '#/');
     assert.equal(await tin(p, 'emergency'), '₹1,31,500 saved'); // 128,500 + 3,000
     assert.equal(await tin(p, 'family'), '₹25,274.50 left'); // 12,274.50 + 13,000
     assert.equal(await tin(p, 'other'), '₹8,110 left'); // 15,110 − 7,000
@@ -145,14 +401,14 @@ const flows = {
     assert.equal(await tin(p, 'family'), '₹3,750 left'); // November unchanged
     return p;
   },
-  async 'zero salary'() {
+  async 'zero salary'(open, house) {
     const p = await open(375);
     await plan(p);
     await p.locator('#s-jinesh').fill('0');
     await p.locator('#s-keerthi').fill('');
     assert.match(await p.locator('.save .error').innerText(), /₹35,000 more than both salaries/);
     await p.getByRole('button', { name: 'Save plan' }).click();
-    await p.goto(URL + '#/');
+    await p.goto(p.site + '#/');
     assert.equal(await tin(p, 'emergency'), '₹1,04,500 saved'); // 128,500 − 24,000
     assert.equal(await tin(p, 'family'), 'Over by ₹19,725.50'); // 3,750 − 23,475.50
     assert.equal(await tin(p, 'entertainment'), 'Over by ₹9,150'); // 300 − 9,450
@@ -161,7 +417,7 @@ const flows = {
     assert.equal(await big(p), '₹29,765.50');
     return p;
   },
-  async 'cover an overspent fund, and move it back'() {
+  async 'cover an overspent fund, and move it back'(open, house) {
     const p = await open(375);
     await p.getByRole('button', { name: 'Cover it' }).click();
     assert.equal(await p.locator('#cover-amount').inputValue(), '1150');
@@ -178,7 +434,7 @@ const flows = {
     assert.equal(await tin(p, 'other'), '₹15,110 left');
     return p;
   },
-  async 'rupee amounts, too much, scale to fit'() {
+  async 'rupee amounts, too much, scale to fit'(open, house) {
     const p = await open(1440);
     await plan(p);
     await p.getByRole('radio', { name: 'Rupees' }).click();
@@ -191,7 +447,7 @@ const flows = {
     assert.match(await p.locator('.save .error').innerText(), /cannot be read/);
     return p;
   },
-  async 'keyboard only: add an expense, close a sheet'() {
+  async 'keyboard only: add an expense, close a sheet'(open, house) {
     const p = await open(375);
     for (let i = 0; i < 20 && !(await p.evaluate(() => document.activeElement?.matches('.nav-add'))); i++) await p.keyboard.press('Tab');
     await p.keyboard.press('Enter');
@@ -208,17 +464,17 @@ const flows = {
     assert.equal(await p.evaluate(() => document.activeElement?.className), 'nav-add');
     return p;
   },
-  async 'no sideways scroll at 320, 375, 768 and 1440'() {
+  async 'no sideways scroll at 320, 375, 768 and 1440'(open, house) {
     let last;
     await Promise.all([320, 375, 768, 1440].map(async w => {
       const p = await open(w);
-      for (const h of ['#/', '#/expenses', '#/plan']) {
-        await p.goto(URL + h);
+      for (const h of ['#/', '#/expenses', '#/plan', '#/backup']) {
+        await p.goto(p.site + h);
         await p.waitForTimeout(150);
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w} ${h} scrolls sideways`);
       }
       assert.deepEqual(p.problems, []);
-      await p.goto(URL + '#/');
+      await p.goto(p.site + '#/');
       // Names and amounts in a tin must not touch, even on the narrowest phone.
       const touching = await p.evaluate(() =>
         [...document.querySelectorAll('.tin-text')].filter(t => {
@@ -236,10 +492,10 @@ const flows = {
     }));
     return last;
   },
-  async 'keyboard: focus is never behind the floating bar'() {
+  async 'keyboard: focus is never behind the floating bar'(open, house) {
     const p = await open(375);
-    for (const h of ['#/', '#/expenses', '#/plan']) {
-      await p.goto(URL + h);
+    for (const h of ['#/', '#/expenses', '#/plan', '#/backup']) {
+      await p.goto(p.site + h);
       const hidden = [];
       for (let i = 0; i < 40; i++) {
         await p.keyboard.press('Tab');
@@ -255,7 +511,7 @@ const flows = {
     }
     return p;
   },
-  async 'theme: follows the device, switches, is remembered'() {
+  async 'theme: follows the device, switches, is remembered'(open, house) {
     const p = await open(375, { colorScheme: 'dark' });
     const page = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
     assert.equal(await page(), 'rgb(15, 22, 36)');
@@ -265,7 +521,7 @@ const flows = {
     assert.equal(await page(), 'rgb(243, 245, 248)');
     return p;
   },
-  async 'motion on: fills land right and typing is never blocked'() {
+  async 'motion on: fills land right and typing is never blocked'(open, house) {
     const p = await open(1440, { reducedMotion: 'no-preference' });
     await p.locator('.quick .amount input').fill('5');
     assert.equal(await p.locator('.quick .primary').innerText(), 'Add ₹5 to Other expenses');
@@ -282,13 +538,19 @@ const worker = async () => {
   for (let next = queue.shift(); next; next = queue.shift()) await check(...next);
 };
 async function check(name, run) {
+  let house;
   try {
-    const p = await run();
+    house = await startHousehold();
+    await house.fill(sample);
+    const open = opener(house);
+    const p = await run(open, house);
     assert.deepEqual(p.problems, []);
     console.log('ok   ', name);
   } catch (e) {
     failed++;
     console.log('FAIL ', name, '\n      ', String(e.message).split('\n').slice(0, 9).join('\n       '));
+  } finally {
+    await house?.stop();
   }
 }
 await Promise.all([worker(), worker(), worker(), worker()]);

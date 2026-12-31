@@ -13,7 +13,7 @@ import { ExpenseList } from '../components/ExpenseList';
 import Counter from '../components/reactbits/Counter';
 
 export function Home({ onEdit }: { onEdit: (e: Expense) => void }) {
-  const { state, today, month: thisMonth, person, removeMove, putMove, say } = useStore();
+  const { state, today, month: thisMonth, person, removeMove, putMove, say, baseOf } = useStore();
   const [picked, setPicked] = useState<string | null>(null);
   const [covering, setCovering] = useState<FundId | null>(null);
   const month = picked ?? thisMonth;
@@ -93,8 +93,8 @@ export function Home({ onEdit }: { onEdit: (e: Expense) => void }) {
                       type="button"
                       className="link"
                       onClick={() => {
-                        removeMove(m.id);
-                        say('Money moved back', () => putMove(m));
+                        const undo = removeMove(m.id, baseOf(`move:${m.id}`));
+                        say('Money moved back', () => putMove(m, undo));
                       }}
                     >
                       Move back
@@ -160,8 +160,8 @@ function CoverDialog({ fund, onClose }: { fund: FundId; onClose: () => void }) {
           e.preventDefault();
           if (!amount || tooMuch) return;
           const move = { id: crypto.randomUUID(), amount, from, to: fund, month };
-          putMove(move);
-          say(`Moved ${formatRupees(amount)} to ${FUNDS[fund].name}`, () => removeMove(move.id));
+          const undo = putMove(move, 0);
+          say(`Moved ${formatRupees(amount)} to ${FUNDS[fund].name}`, () => removeMove(move.id, undo));
           onClose();
         }}
       >

@@ -4,10 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "dev": "wrangler d1 migrations apply DB --local -c wrangler.dev.jsonc && wrangler dev -c wrangler.dev.jsonc",
+    "service": "wrangler deploy --dry-run --outdir dist-service --minify=false > dist-service.log 2>&1 || (cat dist-service.log; exit 1)",
+    "build": "npm run typecheck && vite build && npm run -s service",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+    "test": "npm run -s service && vitest run",
     "check": "checks/run.sh"
   },
   "dependencies": {
@@ -16,17 +17,25 @@
     "@hugeicons/core-free-icons": "^4.5.2",
     "@hugeicons/react": "^1.1.11",
     "gsap": "^3.15.1",
+    "jose": "^6.3.1",
     "motion": "^12.43.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261229.1",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "miniflare": "^5.20261217.1",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }

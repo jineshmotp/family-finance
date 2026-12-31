@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Expense } from './lib/types';
-import { PEOPLE, PERSON_IDS } from './data/funds';
-import { sampleState } from './data/sample';
+import { PEOPLE } from './data/funds';
 import { useStore } from './store';
 import { useRoute, type Page } from './route';
 import { Home } from './screens/Home';
@@ -10,17 +9,18 @@ import { Plan, type Draft } from './screens/Plan';
 import { Dialog } from './components/Dialog';
 import { ExpenseForm } from './components/ExpenseForm';
 import { Icon } from './components/Icon';
+import { NeedsAnswer, SaveStatus } from './components/SaveStatus';
+import { Backup } from './screens/Backup';
 import { useTheme } from './theme';
-import RubberSegment from './components/reactbits/RubberSegment';
 import SwipeToast from './components/reactbits/SwipeToast';
 
-const PAGES: { page: Page; href: string; label: string }[] = [
+const PAGES: { page: Exclude<Page, 'backup'>; href: string; label: string }[] = [
   { page: 'home', href: '#/', label: 'Home' },
   { page: 'expenses', href: '#/expenses', label: 'Expenses' },
   { page: 'plan', href: '#/plan', label: 'Plan' }
 ];
 
-export function App() {
+export function App({ signIn }: { signIn?: string }) {
   const store = useStore();
   const route = useRoute();
   const [theme, toggleTheme] = useTheme();
@@ -30,8 +30,17 @@ export function App() {
   const main = useRef<HTMLElement>(null);
   const firstPage = useRef(true);
 
+  // Unsaved changes this browser will not keep would be lost with the page.
+  const atRisk = !store.kept && store.pending.length > 0;
   useEffect(() => {
-    document.title = `${PAGES.find(p => p.page === route.page)!.label}, Family finance`;
+    if (!atRisk) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [atRisk]);
+
+  useEffect(() => {
+    document.title = `${PAGES.find(p => p.page === route.page)?.label ?? 'Backup'}, Family finance`;
     if (firstPage.current) {
       firstPage.current = false;
       return;
@@ -39,13 +48,6 @@ export function App() {
     window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
   }, [route.page]);
-
-  const reset = () => {
-    const before = store.state;
-    store.replace(sampleState(store.today));
-    setDraft(null);
-    store.say('Sample figures are back', () => store.replace(before));
-  };
 
   return (
     <div className="shell">
@@ -59,7 +61,7 @@ export function App() {
       >
         Skip to content
       </a>
-      <p className="strip">Sample figures. What you add stays in this browser only.</p>
+      <SaveStatus />
       <header className="top">
         <p className="brand">
           <img src="/icon.svg" alt="" width="28" height="28" />
@@ -78,20 +80,9 @@ export function App() {
           </button>
         </nav>
         <div className="viewer">
-          <span id="viewer-label">Preview as</span>
-          <RubberSegment
-            aria-label="Preview as. This is not a login."
-            items={PERSON_IDS.map(id => ({ value: id, label: PEOPLE[id] }))}
-            value={store.person}
-            onChange={v => store.setPerson(PERSON_IDS.find(id => id === v)!)}
-            trackColor="var(--track)"
-            thumbColor="var(--strong)"
-            textColor="var(--ink)"
-            activeTextColor="var(--on-strong)"
-            size="md"
-            squash={0}
-            radius={22}
-          />
+          <span>
+            Signed in as <b>{PEOPLE[store.person]}</b>
+          </span>
           <button
             type="button"
             className="round theme"
@@ -104,25 +95,30 @@ export function App() {
       </header>
 
       <main id="main" ref={main} tabIndex={-1}>
-        {store.saveFailed && (
+        {signIn && (
           <p className="alert" role="alert">
-            This browser is not letting the site save. Your changes will be lost when you close the page.
+            You are signed out, so nothing new can be saved or shown.{' '}
+            {store.pending.length > 0 && store.kept && 'Changes that are not saved yet stay on this device until you are back. '}
+            <a href={signIn}>Sign in again</a>
           </p>
         )}
+        {!store.kept && (
+          <p className="alert" role="alert">
+            This browser is not letting the site keep unsaved changes. Leave the page open until it says all changes are saved.
+          </p>
+        )}
+        <NeedsAnswer />
         {route.page === 'home' && <Home onEdit={setSheet} />}
         {route.page === 'expenses' && (
           <Expenses key={`${route.fund}-${route.month}`} fund={route.fund} month={route.month} onEdit={setSheet} />
         )}
         {route.page === 'plan' && <Plan draft={draft} setDraft={setDraft} />}
+        {route.page === 'backup' && <Backup onRestored={() => setDraft(null)} />}
         <footer className="note">
           <p>
-            This is a design preview with invented sample figures. Anything you add stays in this browser on this device
-            and is not shared. Switching between Jinesh and Keerthi is a preview, not a login. Please do not enter real
-            salaries or bank details yet.
+            Both of you see and can change everything here. <a href="#/backup">Export and backup</a>.{' '}
+            <a href={store.signOut}>Sign out</a>.
           </p>
-          <button type="button" className="link" onClick={reset}>
-            Reset sample figures
-          </button>
         </footer>
       </main>
 
@@ -132,7 +128,8 @@ export function App() {
         </Dialog>
       )}
 
-      {store.toast && (
+      {/* A message that something was changed would be wrong while the server has said no. */}
+      {store.toast && !store.pending.some(p => p.status !== 'waiting') && (
         <SwipeToast
           key={store.toast.id}
           title={store.toast.title}

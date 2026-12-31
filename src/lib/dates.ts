@@ -11,6 +11,11 @@ export function addMonths(month: MonthKey, count: number): MonthKey {
   return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}`;
 }
 
+export function addDays(date: DateKey, count: number): DateKey {
+  const [y, m, d] = date.split('-').map(Number);
+  return dateKey(new Date(y, m - 1, d + count));
+}
+
 /** Every month from first to last, both included. Empty if last is before first. */
 export function monthRange(first: MonthKey, last: MonthKey): MonthKey[] {
   const out: MonthKey[] = [];

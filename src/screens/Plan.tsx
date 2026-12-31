@@ -8,6 +8,7 @@ import { fundMonth } from '../lib/ledger';
 import { formatRupees, parsePercent, parseRupees, toInput } from '../lib/money';
 import { checkSplit, convertSplit, emergencyGoal, fitSplit, monthPlan, perFund, planFor, sumFunds } from '../lib/plan';
 import { useStore } from '../store';
+import type { Base } from '../sync';
 import { Icon } from '../components/Icon';
 import RubberSegment from '../components/reactbits/RubberSegment';
 
@@ -19,6 +20,8 @@ export interface Draft {
   values: PerFund<string>;
   everyday: string;
   months: string;
+  /** The plan version these edits started from. */
+  base?: { month: string; version: Base };
 }
 
 const splitValues = (split: Split): PerFund<string> =>
@@ -69,7 +72,7 @@ function fromDraft(draft: Draft, month: string): { plan: PlanVersion; bad: Set<s
 const percentText = (points: number) => `${toInput(points)}%`;
 
 export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: Draft | null) => void }) {
-  const { state, month, putPlan, setPlans, say } = useStore();
+  const { state, month, putPlan, removePlan, say, baseOf } = useStore();
   const saved = planFor(state.plans, month);
   const form = draft ?? toDraft(saved);
   const { plan, bad } = useMemo(() => fromDraft(form, month), [form, month]);
@@ -78,7 +81,7 @@ export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: D
   const dirty = JSON.stringify(plan) !== JSON.stringify(fromDraft(toDraft(saved), month).plan);
   const canSave = dirty && check.ok && bad.size === 0;
 
-  const change = (part: Partial<Draft>) => setDraft({ ...form, ...part });
+  const change = (part: Partial<Draft>) => setDraft({ base: { month, version: baseOf(`plan:${month}`) }, ...form, ...part });
   const setValue = (id: FundId, text: string) => change({ values: { ...form.values, [id]: text } });
   const setCost = (id: string, part: Partial<Draft['costs'][number]>) =>
     change({ costs: form.costs.map(c => (c.id === id ? { ...c, ...part } : c)) });
@@ -90,10 +93,11 @@ export function Plan({ draft, setDraft }: { draft: Draft | null; setDraft: (d: D
 
   const save = () => {
     if (!canSave) return;
-    const before = state.plans;
-    putPlan(plan);
+    const before = state.plans.find(p => p.from === month);
+    const base = draft?.base?.month === month ? draft.base.version : 0;
+    const undo = putPlan(plan, base);
     setDraft(null);
-    say(`Plan saved from ${monthOnly(month)}`, () => setPlans(before));
+    say(`New plan from ${monthOnly(month)}`, () => (before ? putPlan(before, undo) : removePlan(month, undo)));
   };
 
   const costInput = (key: string) => ({
