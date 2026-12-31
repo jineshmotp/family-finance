@@ -7,3 +7,18 @@ dist
 .dev.vars*
 dist-service
 dist-service.log
+
+# Private data: downloaded backups and spreadsheets, databases, keys
+family-finance-backup*
+family-finance-expenses*
+backups
+exports
+*.csv
+*.sqlite*
+*.db
+*.sql.gz
+*.pem
+*.key
+*.log
+# The real Cloudflare settings, made only when going online
+wrangler.live.jsonc
